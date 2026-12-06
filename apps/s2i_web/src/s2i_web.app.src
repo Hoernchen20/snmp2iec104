@@ -26,5 +26,6 @@
         {ws_allowed_origins, []}
         %% www_dir: the built UI, default priv/www of this app
     ]},
+    {licenses, ["Apache-2.0"]},
     {modules, []}
 ]}.

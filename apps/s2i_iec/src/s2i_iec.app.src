@@ -9,5 +9,6 @@
         s2i_core
     ]},
     {env, []},
+    {licenses, ["Apache-2.0"]},
     {modules, []}
 ]}.

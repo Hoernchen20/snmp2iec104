@@ -25,5 +25,6 @@
         %% mib_dir on the first start)
         {bundled_mibs, true}
     ]},
+    {licenses, ["Apache-2.0"]},
     {modules, []}
 ]}.
