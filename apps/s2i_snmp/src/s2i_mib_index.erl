@@ -174,7 +174,9 @@ lookup({Oids, _}, Oid) ->
 
 -doc """
 The definition of the longest known prefix of `Oid` and the rest as the
-index (`ifOperStatus` + `[3]`).
+index (`ifOperStatus` + `[3]`). A plain node below a scalar or column (an
+instance named by some module, e.g. DISMAN-EVENT-MIB's
+`sysUpTimeInstance`) gives way to the object: `sysUpTime` + `[0]`.
 """.
 -spec translate(tables(), oid()) -> {ok, def(), oid()} | error.
 translate(Tabs, Oid) ->
@@ -184,8 +186,23 @@ translate(_Tabs, [], _Suffix) ->
     error;
 translate(Tabs, [Last | RevPrefix] = Rev, Suffix) ->
     case lookup(Tabs, lists:reverse(Rev)) of
-        {ok, D} -> {ok, D, Suffix};
-        error -> translate(Tabs, RevPrefix, [Last | Suffix])
+        {ok, #{kind := node} = D} ->
+            case object_above(Tabs, RevPrefix, [Last | Suffix]) of
+                {ok, _, _} = Object -> Object;
+                error -> {ok, D, Suffix}
+            end;
+        {ok, D} ->
+            {ok, D, Suffix};
+        error ->
+            translate(Tabs, RevPrefix, [Last | Suffix])
+    end.
+
+object_above(_Tabs, [], _Suffix) ->
+    error;
+object_above(Tabs, [Last | RevPrefix] = Rev, Suffix) ->
+    case lookup(Tabs, lists:reverse(Rev)) of
+        {ok, #{kind := K} = D} when K =:= scalar; K =:= column -> {ok, D, Suffix};
+        _ -> object_above(Tabs, RevPrefix, [Last | Suffix])
     end.
 
 -doc """

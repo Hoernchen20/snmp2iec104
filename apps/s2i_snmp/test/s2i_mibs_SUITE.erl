@@ -1,7 +1,8 @@
 -module(s2i_mibs_SUITE).
 -moduledoc """
 s2i_mibs: upload, compile (with snmpc), dependency order, errors, cache,
-and the name index of uploaded and built-in MIBs.
+and the name index of uploaded and built-in MIBs. The bundled MIBs are only
+compiled in `bundled_mibs` (several seconds).
 """.
 
 -include_lib("common_test/include/ct.hrl").
@@ -9,6 +10,7 @@ and the name index of uploaded and built-in MIBs.
 
 -export([all/0, init_per_testcase/2, end_per_testcase/2]).
 -export([builtin_mibs_are_indexed/1,
+         bundled_mibs/1,
          upload_and_look_up/1,
          smiv1_traps/1,
          imports_in_any_order/1,
@@ -25,6 +27,7 @@ and the name index of uploaded and built-in MIBs.
 
 all() ->
     [builtin_mibs_are_indexed,
+     bundled_mibs,
      upload_and_look_up,
      smiv1_traps,
      imports_in_any_order,
@@ -42,6 +45,7 @@ init_per_testcase(TC, Config) ->
     ok = application:set_env(mnesia, dir, filename:join(Dir, "mnesia")),
     MibDir = filename:join(Dir, "mibs"),
     ok = application:set_env(s2i_snmp, mib_dir, MibDir),
+    ok = application:set_env(s2i_snmp, bundled_mibs, TC =:= bundled_mibs),
     _ = application:load(snmp),
     ok = s2i_config_store:start(),
     {ok, _} = start(),
@@ -51,12 +55,13 @@ end_per_testcase(_TC, _Config) ->
     ok = stop(),
     stopped = mnesia:stop(),
     ok = application:unset_env(s2i_snmp, mib_dir),
+    ok = application:unset_env(s2i_snmp, bundled_mibs),
     ok.
 
 start() ->
     {ok, Pid} = s2i_mibs:start_link(),
     unlink(Pid),
-    _ = sys:get_state(s2i_mibs),           % initial compile done
+    _ = sys:get_state(s2i_mibs, 120000),   % initial compile done
     {ok, Pid}.
 
 stop() ->
@@ -91,6 +96,33 @@ builtin_mibs_are_indexed(_Config) ->
     {ok, Src} = s2i_mibs:source(<<"SNMPv2-MIB">>),
     ?assertMatch({_, _}, binary:match(Src, <<"SNMPv2-MIB DEFINITIONS">>)),
     ?assertEqual({error, not_found}, s2i_mibs:source(<<"../../etc/passwd">>)).
+
+-define(UPS_BATTERY_STATUS, [1, 3, 6, 1, 2, 1, 33, 1, 2, 1]).
+
+bundled_mibs(_Config) ->
+    Bundled = [M || #{origin := builtin, size := _} = M <- s2i_mibs:list()],
+    ?assert(length(Bundled) > 300),
+    ?assertEqual([], [{N, S} || #{name := N, status := S} <- Bundled, S =/= ok]),
+    %% OTP's own modules are not bundled again
+    ?assertMatch({ok, #{origin := builtin}}, s2i_mibs:get(<<"SNMPv2-MIB">>)),
+    ?assertNotMatch({ok, #{size := _}}, s2i_mibs:get(<<"SNMPv2-MIB">>)),
+    ?assertMatch({ok, #{origin := builtin, status := ok, imports := [_ | _]}}, s2i_mibs:get(<<"UPS-MIB">>)),
+    ?assertMatch({ok, #{module := <<"UPS-MIB">>, name := <<"upsBatteryStatus">>,
+                        enums := [#{value := 1, name := <<"unknown">>} | _]}, [0]},
+                 s2i_mibs:translate(?UPS_BATTERY_STATUS ++ [0])),
+    {ok, Descr} = s2i_mibs:resolve(<<"ENTITY-MIB::entPhysicalDescr.1">>),
+    ?assertMatch({ok, #{name := <<"entPhysicalDescr">>}, [1]}, s2i_mibs:translate(Descr)),
+    {ok, Src} = s2i_mibs:source(<<"UPS-MIB">>),
+    ?assertMatch({_, _}, binary:match(Src, <<"UPS-MIB DEFINITIONS">>)),
+    %% an upload replaces a bundled module until it is deleted
+    ?assertEqual({error, builtin}, s2i_mibs:delete(<<"UPS-MIB">>, ?ADMIN)),
+    New = binary:replace(Src, <<"upsBatteryStatus">>, <<"batteryState">>, [global]),
+    {ok, #{modules := [#{origin := uploaded, status := ok}], skipped := []}} = s2i_mibs:put([New], ?ADMIN),
+    ?assertMatch({ok, #{name := <<"batteryState">>}}, s2i_mibs:lookup(?UPS_BATTERY_STATUS)),
+    ok = s2i_mibs:delete(<<"UPS-MIB">>, ?ADMIN),
+    ?assertMatch({ok, #{origin := builtin, status := ok}}, s2i_mibs:get(<<"UPS-MIB">>)),
+    ?assertMatch({ok, #{name := <<"upsBatteryStatus">>}}, s2i_mibs:lookup(?UPS_BATTERY_STATUS)),
+    ?assertEqual({ok, Src}, s2i_mibs:source(<<"UPS-MIB">>)).
 
 upload_and_look_up(Config) ->
     {ok, #{modules := [Info], skipped := []}} = upload(Config, ["TEST-MIB"]),

@@ -739,7 +739,8 @@ As implemented (phase 8):
   with the name of a stored one replaces it. Modules that `snmpc` builds in
   (`SNMPv2-SMI`, `SNMPv2-TC`, `SNMPv2-CONF`, `RFC1155-SMI`, `RFC-1212`,
   `RFC-1215`) or that ship compiled with OTP (`SNMPv2-MIB`, `RFC1213-MIB`,
-  `SNMP-FRAMEWORK-MIB`, …) are skipped and reported. The UI sends files in
+  `SNMP-FRAMEWORK-MIB`, …) are skipped and reported; a module named like a
+  bundled one replaces it until it is deleted. The UI sends files in
   batches below the 8 MB request limit.
 - Compile: imports are read from the source; `s2i_mib_src:order/2` sorts
   the uploaded modules so every module comes after the uploaded ones it
@@ -749,6 +750,20 @@ As implemented (phase 8):
   `snmpc` failure is `error` with the compiler's messages (captured through
   a group leader, with line numbers). Each module is compiled in its own
   process with a 60 s limit.
+- Bundled MIBs: `priv/mibs` of `s2i_snmp` holds the standard IETF and
+  IANA modules (one `Name.mib` each, about 320) so that vendor MIBs find
+  their imports without extra downloads. `tools/update-mibs.escript`
+  generates it from the IETF set of Debian's `snmp-mibs-downloader` and the
+  current modules of IANA's registry, leaves out what OTP ships, applies a
+  few patches for errors `snmpc` rejects (missing imports, renamed modules)
+  and keeps only what compiles; `priv/mibs/README.md` lists the patched and
+  the left-out modules. At runtime they go through the same compile and
+  cache as uploaded modules (the first start takes a few seconds, the
+  index serves OTP's MIBs meanwhile) and are listed as `builtin`
+  (`DELETE`: 409). `{bundled_mibs, false}` turns them off. `s2i_mibs` keeps
+  the definitions of compiled modules by cache key, so an upload re-reads
+  only changed modules, and is killed on shutdown (`brutal_kill`) so that
+  a running compile never delays a restart of the SNMP subtree.
 - Cache: `mib_dir` (default `<dir>/mibs` of `s2i_snmp`) keeps `Name.mib`,
   `Name.bin` and `Name.meta`; the cache key covers the compiler version, the
   source and the keys of the uploaded imports, so a restart or an upload
@@ -757,8 +772,10 @@ As implemented (phase 8):
 - Index (`s2i_mib_index`): built from the compiled modules, the OTP MIBs
   (except OTP's own and `STANDARD-MIB`) and the SMI roots; SNMPv1
   `TRAP-TYPE`s appear under their SNMPv2 OID (enterprise.0.specific).
-  Where modules overlap, uploaded ones name the OID first, then SMIv2 ones
-  (`SNMPv2-MIB` before `RFC1213-MIB`). Two ETS tables (OIDs as an
+  Where modules overlap, uploaded ones name the OID first, then OTP's (SMIv2
+  before SMIv1: `SNMPv2-MIB` before `RFC1213-MIB`), then bundled ones. In
+  `translate`, a plain node below a scalar or column (DISMAN-EVENT-MIB's
+  `sysUpTimeInstance`) gives way to the object (`sysUpTime` + `0`). Two ETS tables (OIDs as an
   `ordered_set`, so subtrees are key ranges; names), published in
   `persistent_term` and replaced as a whole after each change: lookups run
   in the caller and never wait for a compile.
@@ -781,9 +798,9 @@ As implemented (phase 8):
   columns in instance datapoints).
 - `snmpc` is strict: vendor and older IETF MIBs often fail (e.g. a table
   `SEQUENCE` that does not match its columns, `TEXTUAL-CONVENTION` in an
-  SMIv1 module). Of the 328 files of a net-snmp installation, 239 modules
-  compile; the rest are reported with the compiler's message and their
-  dependents. Nothing at runtime depends on it.
+  SMIv1 module). Of the 354 IETF/IANA modules in the bundle sources, 322
+  compile (after patches); uploads that fail are reported with the
+  compiler's message and their dependents. Nothing at runtime depends on it.
 - `snmpc` turns every name in a MIB into an atom (atoms are never
   collected); one more reason why uploading is admin-only. Module names
   are checked to be ASN.1 identifiers before they become file names.

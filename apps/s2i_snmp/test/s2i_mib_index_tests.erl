@@ -64,6 +64,22 @@ lookup_and_translate_test() ->
               ?assertEqual(error, s2i_mib_index:translate(T, []))
       end).
 
+instance_nodes_give_way_to_the_object_test() ->
+    %% DISMAN-EVENT-MIB: sysUpTimeInstance OBJECT IDENTIFIER ::= { sysUpTime 0 }
+    SysUpTime = [1, 3, 6, 1, 2, 1, 1, 3],
+    T = s2i_mib_index:build(
+          [#{oid => SysUpTime, name => <<"sysUpTime">>, module => <<"SNMPv2-MIB">>, kind => scalar},
+           #{oid => SysUpTime ++ [0], name => <<"sysUpTimeInstance">>, module => <<"DISMAN-EVENT-MIB">>, kind => node}
+           | s2i_mib_index:smi_defs()]),
+    try
+        ?assertMatch({ok, #{name := <<"sysUpTime">>}, [0]}, s2i_mib_index:translate(T, SysUpTime ++ [0])),
+        ?assertMatch({ok, #{name := <<"sysUpTimeInstance">>}}, s2i_mib_index:lookup(T, SysUpTime ++ [0])),
+        %% other nodes keep their name
+        ?assertMatch({ok, #{name := <<"mib-2">>}, []}, s2i_mib_index:translate(T, [1, 3, 6, 1, 2, 1]))
+    after
+        s2i_mib_index:delete(T)
+    end.
+
 resolve_test() ->
     with_tables(
       fun(T) ->

@@ -159,7 +159,12 @@ The gateway works on numeric OIDs; MIBs only give them names in the UI. Upload
 MIB files on the MIBs page (or `POST /api/v1/mibs` with
 `{"sources": ["<file text>", ...]}`), in any order: each module is compiled
 with OTP's `snmpc` once the modules it imports are there. Modules that fail to
-compile are listed with the compiler's message. The MIBs that ship with OTP
-(`SNMPv2-MIB`, `RFC1213-MIB`, …) are built in. Compiled modules are cached in
+compile are listed with the compiler's message. Built in are the MIBs that
+ship with OTP (`SNMPv2-MIB`, `RFC1213-MIB`, …) and some 320 standard IETF and
+IANA MIBs (`IF-MIB`, `ENTITY-MIB`, `UPS-MIB`, `HOST-RESOURCES-MIB`, …, see
+[apps/s2i_snmp/priv/mibs/README.md](apps/s2i_snmp/priv/mibs/README.md)), so
+vendor MIBs usually find their imports; they are compiled on the first start
+(a few seconds). Uploading a module of the same name replaces a bundled one
+until it is deleted. Compiled modules are cached in
 `data/snmp/mibs` (`s2i_snmp` `mib_dir`); the sources are stored in Mnesia but
 are not part of configuration exports.

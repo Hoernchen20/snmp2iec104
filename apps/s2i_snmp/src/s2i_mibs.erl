@@ -1,9 +1,16 @@
 -module(s2i_mibs).
 -moduledoc """
 MIB library (docs/DESIGN.md §13): uploaded MIB modules, compiled with
-`snmpc`, and the name index built from them and from the MIBs that ship with
-OTP. UI assist only (OID ↔ name, OID browser, enum labels, notification
-names); the runtime works on numeric OIDs and never waits for this server.
+`snmpc`, and the name index built from them, from the MIBs that ship with
+OTP and from the bundled standard MIBs. UI assist only (OID ↔ name, OID
+browser, enum labels, notification names); the runtime works on numeric
+OIDs and never waits for this server.
+
+- Bundled: the IETF and IANA MIBs in `priv/mibs` of `s2i_snmp` (one module
+  per `Name.mib`, curated by `tools/update-mibs.escript`), compiled like
+  uploaded ones and listed as built-in. An uploaded module of the same name
+  replaces the bundled one until it is deleted. Off with
+  `{bundled_mibs, false}`.
 
 - Sources are stored in the Mnesia table `s2i_mib`
   (`{s2i_mib, Name, SchemaVsn, Map}`, not part of config versions or
@@ -27,6 +34,7 @@ names); the runtime works on numeric OIDs and never waits for this server.
 -export([start_link/0, child_spec/0]).
 -export([list/0, get/1, source/1, put/2, delete/2]).
 -export([lookup/1, translate/1, resolve/1, children/1, search/2]).
+-export([compile/3]).
 -export([init/1, handle_continue/2, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 -export_type([info/0]).
 
@@ -51,9 +59,13 @@ names); the runtime works on numeric OIDs and never waits for this server.
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
 
+%% brutal_kill: the first start compiles the bundled MIBs for several seconds
+%% and must not hold up a restart of the SNMP subtree. Nothing is lost: a
+%% module's .meta is written after its .bin, the index tables die with the
+%% process, and lookups fall back while it starts again.
 -spec child_spec() -> supervisor:child_spec().
 child_spec() ->
-    #{id => ?MODULE, start => {?MODULE, start_link, []}, type => worker}.
+    #{id => ?MODULE, start => {?MODULE, start_link, []}, type => worker, shutdown => brutal_kill}.
 
 %%% ===========================================================================
 %%% Modules
@@ -81,27 +93,40 @@ source(Name) when is_binary(Name) ->
         [{_, _, _, #{source := Source}}] ->
             {ok, Source};
         [] ->
-            case s2i_mib_src:valid_name(Name) andalso lists:member(Name, otp_names()) of
-                true ->
-                    case file:read_file(filename:join([code:lib_dir(snmp), "mibs", <<Name/binary, ".mib">>])) of
-                        {ok, Source} -> {ok, Source};
-                        {error, _} -> {error, not_found}
-                    end;
-                false ->
-                    {error, not_found}
+            case s2i_mib_src:valid_name(Name) of
+                true -> builtin_source(Name);
+                false -> {error, not_found}
+            end
+    end.
+
+builtin_source(Name) ->
+    File = <<Name/binary, ".mib">>,
+    Bundled = case bundled_dir() of
+                  undefined -> {error, enoent};
+                  Dir -> file:read_file(filename:join(Dir, File))
+              end,
+    case Bundled of
+        {ok, Source} ->
+            {ok, Source};
+        {error, _} ->
+            case lists:member(Name, otp_names())
+                andalso file:read_file(filename:join([code:lib_dir(snmp), "mibs", File])) of
+                {ok, Source} -> {ok, Source};
+                _ -> {error, not_found}
             end
     end.
 
 -doc """
 Store the modules in `Sources` (each a MIB file with one or more modules,
-replacing modules of the same name) and compile. Modules named like a
-built-in one are skipped.
+replacing modules of the same name) and compile. Modules named like one of
+OTP's are skipped; a bundled module is replaced.
 """.
 -spec put([binary()], binary()) ->
           {ok, #{modules := [info()], skipped := [name()]}} | {error, [map()]}.
 put(Sources, Actor) ->
     gen_server:call(?MODULE, {put, Sources, Actor}, ?CALL_TIMEOUT).
 
+-doc "Delete an uploaded module (a bundled one it replaced comes back).".
 -spec delete(name(), binary()) -> ok | {error, not_found | builtin}.
 delete(Name, Actor) ->
     gen_server:call(?MODULE, {delete, Name, Actor}, ?CALL_TIMEOUT).
@@ -160,10 +185,14 @@ init([]) ->
     ok = filelib:ensure_path(Dir),
     Builtin = builtin(),
     Known = ?SMI ++ otp_names(),
-    State = #{dir => Dir, builtin => Builtin, known => Known, tables => undefined},
-    %% the built-in MIBs right away; uploaded ones once compiled
-    Pending = #{N => (info(M))#{status => pending, objects => 0} || N := M <- stored()},
-    {ok, publish(State, [], Pending), {continue, compile}}.
+    Bundled = bundled(Known),
+    State = #{dir => Dir, builtin => Builtin, known => Known, bundled => Bundled,
+              defs => #{}, tables => undefined},
+    %% OTP's MIBs right away; bundled and uploaded ones once compiled
+    Pending = maps:merge(#{N => bundled_info(M) || N := M <- Bundled},
+                         #{N => info(M) || N := M <- stored()}),
+    {ok, publish(State, [], [], #{N => I#{status => pending, objects => 0} || N := I <- Pending}),
+     {continue, compile}}.
 
 -spec handle_continue(compile, map()) -> {noreply, map()}.
 handle_continue(compile, State) ->
@@ -201,9 +230,13 @@ handle_call({delete, Name, Actor}, _From, #{dir := Dir} = State) ->
             {reply, {error, builtin}, State};
         false ->
             Now = erlang:system_time(millisecond),
+            Missing = case State of
+                          #{bundled := #{Name := _}} -> {error, builtin};
+                          #{} -> {error, not_found}
+                      end,
             Result = transaction(fun() ->
                                          case mnesia:read(?TAB, Name, write) of
-                                             [] -> {error, not_found};
+                                             [] -> Missing;
                                              [_] ->
                                                  ok = mnesia:delete({?TAB, Name}),
                                                  audit(Actor, mib_delete, Name, Now)
@@ -274,16 +307,18 @@ split(_) ->
 stored() ->
     maps:from_list([{N, M} || {_, N, _, M} <- mnesia:dirty_select(?TAB, [{'_', [], ['$_']}])]).
 
-%% Compile every uploaded module (cached where unchanged), then publish a new
-%% index of the compiled and the built-in modules.
-rebuild(#{dir := Dir} = State) ->
-    Stored = stored(),
+%% Compile every bundled and uploaded module (cached where unchanged), then
+%% publish a new index of them and OTP's modules. The definitions of compiled
+%% modules are kept by cache key: only changed modules are read again.
+rebuild(#{dir := Dir, bundled := Bundled, defs := DefsCache} = State) ->
+    Uploaded = stored(),
+    Stored = maps:merge(Bundled, Uploaded),
     ok = cleanup(Dir, Stored),
     {Order, Blocked} = s2i_mib_src:order(#{N => Is || N := #{imports := Is} <- Stored},
                                          fun(N) -> known(N, State) end),
     Vsn = compiler_vsn(),
     Results0 = #{N => B || N := B <- Blocked},
-    {Results, _Keys} =
+    {Results1, Keys} =
         lists:foldl(
           fun(Name, {Rs, Keys}) ->
                   #{source := Src, imports := Imports} = maps:get(Name, Stored),
@@ -297,15 +332,32 @@ rebuild(#{dir := Dir} = State) ->
                           {Rs#{Name => {dependency, Failed}}, Keys}
                   end
           end, {Results0, #{}}, Order),
+    Read = #{N => cached_defs(Dir, N, maps:get(N, Keys), DefsCache) || N := ok <- Results1},
+    Results = maps:merge(Results1, #{N => {error, [#{message => <<"cannot read the compiled module">>}]}
+                                     || N := error <- Read}),
     _ = [ok = remove_bin(Dir, N) || N := R <- Results, R =/= ok],
-    Uploaded = [{N, Defs} || N := ok <- maps:iterator(Results, ordered),
-                             {ok, Defs} <- [read_defs(N, bin_path(Dir, N))]],
-    Infos = #{N => uploaded_info(maps:get(N, Stored), R, Uploaded) || N := R <- Results},
-    publish(State, Uploaded, Infos).
+    Defs = #{N => D || N := {ok, D} <- Read},
+    Infos = #{N => status_info(case Uploaded of
+                                   #{N := M} -> info(M);
+                                   #{} -> bundled_info(maps:get(N, Bundled))
+                               end, R, Defs)
+              || N := R <- Results},
+    {Up, Bu} = lists:partition(fun({N, _}) -> is_map_key(N, Uploaded) end,
+                               [{N, D} || N := D <- maps:iterator(Defs, ordered)]),
+    publish(State#{defs := #{N => {maps:get(N, Keys), D} || N := D <- Defs}}, Up, Bu, Infos).
 
-publish(#{builtin := Builtin, tables := Old} = State, Uploaded, UploadedInfos) ->
+cached_defs(Dir, Name, Key, Cache) ->
+    case Cache of
+        #{Name := {Key, Defs}} -> {ok, Defs};
+        #{} -> read_defs(Name, bin_path(Dir, Name))
+    end.
+
+%% Where modules define the same OID, the first one names it: uploaded, then
+%% OTP's, then bundled modules.
+publish(#{builtin := Builtin, tables := Old} = State, Uploaded, Bundled, UploadedInfos) ->
     Defs = lists:append([D || {_, D} <- Uploaded])
            ++ lists:append([D || {_, D} <- Builtin])
+           ++ lists:append([D || {_, D} <- Bundled])
            ++ s2i_mib_index:smi_defs(),
     Tables = s2i_mib_index:build(Defs),
     BuiltinInfos = #{N => #{name => N, origin => builtin, status => ok, objects => length(D)}
@@ -317,12 +369,12 @@ publish(#{builtin := Builtin, tables := Old} = State, Uploaded, UploadedInfos) -
 info(#{name := N, imports := Is, size := Size, uploaded_at := At, uploaded_by := By}) ->
     #{name => N, origin => uploaded, imports => Is, size => Size, uploaded_at => At, uploaded_by => By}.
 
-uploaded_info(Stored, Result, Uploaded) ->
-    I = info(Stored),
+bundled_info(#{name := N, imports := Is, source := Src}) ->
+    #{name => N, origin => builtin, imports => Is, size => byte_size(Src)}.
+
+status_info(#{name := N} = I, Result, Defs) ->
     case Result of
-        ok ->
-            {_, Defs} = lists:keyfind(maps:get(name, I), 1, Uploaded),
-            I#{status => ok, objects => length(Defs)};
+        ok -> I#{status => ok, objects => length(maps:get(N, Defs))};
         {error, Messages} -> I#{status => error, objects => 0, messages => Messages};
         {missing, Ms} -> I#{status => missing_imports, objects => 0, missing => Ms};
         {dependency, Ds} -> I#{status => dependency_failed, objects => 0, dependencies => Ds}
@@ -349,6 +401,25 @@ otp_mib_dir() ->
 otp_names() ->
     lists:sort([list_to_binary(filename:basename(F, ".bin"))
                 || F <- filelib:wildcard(filename:join(otp_mib_dir(), "*.bin"))]).
+
+%% The bundled modules, without those OTP ships itself.
+bundled(Known) ->
+    case bundled_dir() of
+        undefined ->
+            #{};
+        Dir ->
+            Ms = [M || F <- filelib:wildcard(filename:join(Dir, "*.mib")),
+                       {ok, Src} <- [file:read_file(F)],
+                       {ok, [#{name := N} = M]} <- [s2i_mib_src:split(Src)],
+                       <<N/binary, ".mib">> =:= list_to_binary(filename:basename(F))],
+            #{N => M || #{name := N} = M <- Ms, not lists:member(N, Known)}
+    end.
+
+bundled_dir() ->
+    case application:get_env(s2i_snmp, bundled_mibs, true) of
+        true -> filename:join(code:priv_dir(s2i_snmp), "mibs");
+        false -> undefined
+    end.
 
 known(Name, #{known := Known}) ->
     lists:member(Name, Known).
@@ -389,6 +460,12 @@ cached(Dir, Name, Key) ->
             miss
     end.
 
+-doc """
+Compile `Source` (module `Name`) into `Dir` (`Name.mib`, `Name.bin`);
+imports are looked up in `Dir` and in OTP's MIBs. Also used by
+`tools/update-mibs.escript`.
+""".
+-spec compile(file:filename(), name(), binary()) -> ok | {error, [#{message := binary(), line => pos_integer()}]}.
 compile(Dir, Name, Source) ->
     ok = file:write_file(src_path(Dir, Name), Source),
     ok = remove_bin(Dir, Name),
