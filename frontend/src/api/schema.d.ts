@@ -1728,6 +1728,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gateway version, Erlang/OTP runtime and loaded applications */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["About"];
+                    };
+                };
+                /** @description error */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/login": {
         parameters: {
             query?: never;
@@ -2358,6 +2403,14 @@ export interface components {
             path: (string | number)[];
             detail?: Record<string, never>;
         };
+        Application: {
+            name: string;
+            running: boolean;
+            version: string;
+            /** @enum {string} */
+            origin: "gateway" | "otp" | "library";
+            description: string;
+        };
         /** @description redundancy group of a running server */
         GroupStatus: {
             /** @description a connection is the active one (STARTDT) */
@@ -2422,6 +2475,15 @@ export interface components {
             range?: number[];
             /** @description notification objects (OidInfo, or only oid) */
             objects?: Record<string, never>[];
+        };
+        About: {
+            /** @description OS and architecture */
+            system: string;
+            /** @description gateway release */
+            version: string;
+            otp_release: string;
+            applications: components["schemas"]["Application"][];
+            erts_version: string;
         };
         AuditEntry: {
             id: number;

@@ -51,6 +51,17 @@ schemas() ->
       'Me' => #{type => object, required => [name, role, must_change_password],
                 properties => #{name => #{type => string}, role => role(),
                                 must_change_password => #{type => boolean}}},
+      'About' => #{type => object,
+                   required => [version, otp_release, erts_version, system, applications],
+                   properties => #{version => #{type => string, description => <<"gateway release">>},
+                                   otp_release => #{type => string}, erts_version => #{type => string},
+                                   system => #{type => string, description => <<"OS and architecture">>},
+                                   applications => #{type => array, items => ref('Application')}}},
+      'Application' => #{type => object, required => [name, version, description, origin, running],
+                         properties => #{name => #{type => string}, version => #{type => string},
+                                         description => #{type => string},
+                                         origin => #{type => string, enum => [gateway, otp, library]},
+                                         running => #{type => boolean}}},
       'User' => #{type => object, required => [name, role, must_change_password, created_at, updated_at],
                   properties => #{name => #{type => string}, role => role(),
                                   must_change_password => #{type => boolean},
@@ -236,6 +247,9 @@ paths() ->
       <<"/config/versions/{vsn}/restore">> =>
           #{post => op(<<"config">>, <<"Load a version into the staged configuration (admin); "
                                        "activate to roll back">>, [Vsn], undefined, none())},
+      <<"/about">> =>
+          #{get => op(<<"session">>, <<"Gateway version, Erlang/OTP runtime and loaded applications">>,
+                      [], undefined, ok(ref('About')))},
       <<"/status">> =>
           #{get => op(<<"status">>, <<"Devices, servers, active version">>, [], undefined,
                       ok(#{type => object,

@@ -103,35 +103,37 @@ export function Varbinds({ varbinds }: { varbinds: Varbind[] }) {
   const lookup = useOidInfos(varbinds.map((v) => v.oid));
   if (varbinds.length === 0) return <p className="muted">No varbinds.</p>;
   return (
-    <table className="compact">
-      <thead>
-        <tr>
-          <th>OID</th>
-          <th>Type</th>
-          <th>Value</th>
-        </tr>
-      </thead>
-      <tbody>
-        {varbinds.map((v, i) => {
-          const info = lookup(v.oid);
-          return (
-            <tr key={i}>
-              <td>
-                <OidName oid={v.oid} info={info ?? null} numeric />
-              </td>
-              <td>{v.type}</td>
-              <td className="mono">
-                {v.value === null ? (
-                  <span title="binary">0x{v.hex}</span>
-                ) : (
-                  <ValueLabel info={info} value={v.value} text={String(v.value)} />
-                )}
-                {v.hex && v.value !== null ? <span className="muted"> (0x{v.hex})</span> : null}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="table-scroll">
+      <table className="compact varbinds">
+        <thead>
+          <tr>
+            <th>OID</th>
+            <th>Type</th>
+            <th>Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {varbinds.map((v, i) => {
+            const info = lookup(v.oid);
+            return (
+              <tr key={i}>
+                <td>
+                  <OidName oid={v.oid} info={info ?? null} numeric />
+                </td>
+                <td>{v.type}</td>
+                <td className="mono">
+                  {v.value === null ? (
+                    <span title="binary">0x{v.hex}</span>
+                  ) : (
+                    <ValueLabel info={info} value={v.value} text={String(v.value)} />
+                  )}
+                  {v.hex && v.value !== null ? <span className="muted"> (0x{v.hex})</span> : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

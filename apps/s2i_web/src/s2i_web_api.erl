@@ -185,6 +185,8 @@ action(change_password, _Ctx) ->
     bad_request([current_password, new_password]);
 action(openapi, _Ctx) ->
     {200, s2i_web_openapi:spec()};
+action(about, _Ctx) ->
+    {200, about()};
 
 %% --- staged entities ---------------------------------------------------------
 
@@ -422,6 +424,69 @@ action(oid_translate, _Ctx) ->
 %%% ===========================================================================
 %%% Helpers
 %%% ===========================================================================
+
+%% Release and runtime versions plus every loaded application (About page).
+about() ->
+    {Name, Vsn} = init:script_id(),
+    Release = case Name of
+                  "snmp2iec104" -> Vsn;
+                  %% rebar3 shell, tests: no release boot script
+                  _ -> app_vsn(snmp2iec104)
+              end,
+    Running = [A || {A, _, _} <- application:which_applications()],
+    Apps = [#{name => A, version => list_to_binary(V), description => list_to_binary(D),
+              origin => app_origin(A), running => lists:member(A, Running)}
+            || {A, D, V} <- lists:sort(application:loaded_applications())],
+    #{version => list_to_binary(Release),
+      otp_release => list_to_binary(otp_version()),
+      erts_version => list_to_binary(erlang:system_info(version)),
+      system => list_to_binary(os_text()),
+      applications => Apps}.
+
+app_vsn(App) ->
+    case application:get_key(App, vsn) of
+        {ok, V} -> V;
+        undefined -> "unknown"
+    end.
+
+%% The full OTP version (28.1.2) where the installation has it, else the major.
+otp_version() ->
+    Rel = erlang:system_info(otp_release),
+    File = filename:join([code:root_dir(), "releases", Rel, "OTP_VERSION"]),
+    case file:read_file(File) of
+        {ok, V} -> string:trim(binary_to_list(V));
+        {error, _} -> Rel
+    end.
+
+os_text() ->
+    {Family, Name} = os:type(),
+    Vsn = case os:version() of
+              {Ma, Mi, Pa} -> io_lib:format("~b.~b.~b", [Ma, Mi, Pa]);
+              V -> V
+          end,
+    lists:flatten(io_lib:format("~s/~s ~s, ~s", [Family, Name, Vsn,
+                                                 erlang:system_info(system_architecture)])).
+
+%% gateway: this project; otp: part of Erlang/OTP (every OTP .app file lists
+%% its runtime_dependencies, third-party ones do not); library: the rest.
+%% Called once per page load, so reading the .app files is fine.
+app_origin(snmp2iec104) -> gateway;
+app_origin(A) ->
+    case atom_to_list(A) of
+        "s2i_" ++ _ -> gateway;
+        _ ->
+            %% application:get_key/2 does not return this key: read the .app file
+            File = code:where_is_file(atom_to_list(A) ++ ".app"),
+            case File =/= non_existing andalso file:consult(File) of
+                {ok, [{application, A, Props}]} when is_list(Props) ->
+                    case proplists:get_value(runtime_dependencies, Props, []) of
+                        [_ | _] -> otp;
+                        _ -> library
+                    end;
+                _ ->
+                    library
+            end
+    end.
 
 me(User) ->
     maps:with([name, role, must_change_password], User).

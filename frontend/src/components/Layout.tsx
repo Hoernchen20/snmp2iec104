@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { useLogout, useStatus } from "../api/hooks";
+import { useAbout, useLogout, useStatus } from "../api/hooks";
 import type { Me } from "../api/types";
 
 export function Layout({ me, children }: { me: Me; children: ReactNode }) {
   const logout = useLogout();
   const status = useStatus();
+  const about = useAbout();
   const nav: [string, string][] = [
     ["/", "Status"],
     ["/devices", "Devices"],
@@ -16,12 +17,14 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
     ["/tools", "SNMP tools"],
     ["/mibs", "MIBs"],
     ...(me.role === "admin" ? ([["/users", "Users"]] as [string, string][]) : []),
+    ["/about", "About"],
   ];
   return (
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand">
           snmp2iec104
+          {about.data ? <span className="version">{about.data.version}</span> : null}
         </Link>
         <nav>
           {nav.map(([to, label]) => (

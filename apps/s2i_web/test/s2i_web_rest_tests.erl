@@ -27,6 +27,7 @@ bound_segments_test() ->
 plain_routes_test() ->
     ?assertEqual({ok, login, public}, s2i_web_rest:route(<<"POST">>, [<<"login">>])),
     ?assertEqual({ok, change_password, session}, s2i_web_rest:route(<<"POST">>, p(<<"me/password">>))),
+    ?assertEqual({ok, about, session}, s2i_web_rest:route(<<"GET">>, [<<"about">>])),
     ?assertEqual({ok, activate, admin}, s2i_web_rest:route(<<"POST">>, p(<<"config/activate">>))),
     ?assertEqual({ok, snmp_walk, viewer}, s2i_web_rest:route(<<"POST">>, p(<<"tools/snmp/walk">>))).
 

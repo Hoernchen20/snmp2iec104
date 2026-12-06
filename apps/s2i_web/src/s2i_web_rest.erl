@@ -39,6 +39,7 @@ routes() ->
      {[<<"logout">>], [{<<"POST">>, logout, session}]},
      {[<<"me">>], [{<<"GET">>, me, session}]},
      {[<<"me">>, <<"password">>], [{<<"POST">>, change_password, session}]},
+     {[<<"about">>], [{<<"GET">>, about, session}]},
      {[<<"openapi.json">>], [{<<"GET">>, openapi, public}]}]
     ++ Entity(<<"servers">>) ++ Entity(<<"devices">>) ++ Entity(<<"profiles">>)
     ++ [{[<<"users">>], [{<<"GET">>, user_list, admin}]},

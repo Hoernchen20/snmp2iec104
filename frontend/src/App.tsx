@@ -3,6 +3,7 @@ import { useMe } from "./api/hooks";
 import { Layout } from "./components/Layout";
 import { ErrorBox, Loading } from "./components/ui";
 import { DebugSocketProvider } from "./debug/context";
+import { AboutPage } from "./pages/AboutPage";
 import { AccountPage, ForcedPasswordChange } from "./pages/Account";
 import { ConfigPage } from "./pages/ConfigPage";
 import { DebugPage } from "./pages/DebugPage";
@@ -38,6 +39,7 @@ export function App() {
           <Route path="/mibs" element={<MibsPage admin={admin} view="modules" />} />
           <Route path="/mibs/browse" element={<MibsPage admin={admin} view="browse" />} />
           <Route path="/users" element={admin ? <UsersPage me={me.data} /> : <Navigate to="/" />} />
+          <Route path="/about" element={<AboutPage />} />
           <Route path="/account" element={<AccountPage me={me.data} />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

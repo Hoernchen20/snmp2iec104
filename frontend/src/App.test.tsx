@@ -74,6 +74,7 @@ describe("App", () => {
     ["/mibs/browse?oid=1.3.6.1.2.1.2.2.1.8", "OID browser", "lowerLayerDown"],
     ["/users", "New user", "admin"],
     ["/account", "Account", "Change password"],
+    ["/about", "Erlang libraries", "cowboy"],
   ])("renders %s", async (route, first, second) => {
     serve();
     renderAt(route);

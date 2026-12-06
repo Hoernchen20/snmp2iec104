@@ -38,11 +38,16 @@ COPY config/ config/
 COPY apps/ apps/
 COPY --from=ui /src/apps/s2i_web/priv/www/ apps/s2i_web/priv/www/
 # relx copies only ebin/ and priv/ of OTP apps; the MIB library shows the
-# source of the built-in MIBs from snmp's mibs/ directory, so add it.
+# source of the built-in MIBs from snmp's mibs/ directory, so add it. The
+# About page shows the full OTP version from releases/<major>/OTP_VERSION.
 RUN rebar3 as prod release \
  && rel=_build/prod/rel/snmp2iec104 \
  && snmp=$(erl -noshell -eval 'io:put_chars(code:lib_dir(snmp)), halt().') \
  && cp -r "$snmp/mibs" "$rel/lib/$(basename "$snmp")/" \
+ && otp=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().') \
+ && root=$(erl -noshell -eval 'io:put_chars(code:root_dir()), halt().') \
+ && mkdir -p "$rel/releases/$otp" \
+ && cp "$root/releases/$otp/OTP_VERSION" "$rel/releases/$otp/" \
  && cd "$rel" \
  && vsn=$(basename "$(dirname releases/*/sys.config)") \
  && . /etc/os-release \

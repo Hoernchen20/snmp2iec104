@@ -37,7 +37,7 @@ forced password change.
          ws_closed_when_session_ends/1,
          static_ui_and_spa_fallback/1,
          idle_session_expires/1,
-         openapi_is_public/1]).
+         openapi_is_public/1, about_lists_versions/1]).
 
 -define(BOOT_PW, "bootstrap-password").
 -define(ADMIN_PW, <<"admin-password-1">>).
@@ -73,7 +73,8 @@ all() ->
      ws_closed_when_session_ends,
      static_ui_and_spa_fallback,
      idle_session_expires,
-     openapi_is_public].
+     openapi_is_public,
+     about_lists_versions].
 
 init_per_suite(Config) ->
     Dir = ?config(priv_dir, Config),
@@ -640,6 +641,16 @@ idle_session_expires(Config) ->
 openapi_is_public(Config) ->
     {200, _, #{<<"openapi">> := <<"3.1.0">>, <<"paths">> := #{<<"/devices/{name}">> := _}}} =
         req(Config, get, "openapi.json", none).
+
+about_lists_versions(Config) ->
+    {401, _, _} = req(Config, get, "about", none),
+    {200, _, #{<<"version">> := Vsn, <<"otp_release">> := Otp, <<"applications">> := Apps}} =
+        req(Config, get, "about", admin(Config)),
+    ?assert(is_binary(Vsn) andalso Vsn =/= <<>>),
+    ?assertEqual(list_to_binary(erlang:system_info(otp_release)), hd(binary:split(Otp, <<".">>))),
+    Origin = maps:from_list([{N, O} || #{<<"name">> := N, <<"origin">> := O} <- Apps]),
+    ?assertMatch(#{<<"s2i_web">> := <<"gateway">>, <<"stdlib">> := <<"otp">>,
+                   <<"cowboy">> := <<"library">>}, Origin).
 
 %%% ===========================================================================
 %%% Fixtures

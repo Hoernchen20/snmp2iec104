@@ -21,6 +21,8 @@ export type MibUploadResult = S["MibUploadResult"];
 export type OidInfo = S["OidInfo"];
 export type OidDetail = S["OidDetail"];
 export type OidNode = S["OidNode"];
+export type About = S["About"];
+export type Application = S["Application"];
 
 export interface Status {
   devices: DeviceStatus[];

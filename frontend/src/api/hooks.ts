@@ -1,6 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, enc, get, post, put } from "./client";
 import type {
+  About,
   AuditEntry,
   Config,
   EntityKind,
@@ -207,6 +208,11 @@ export function useAudit(limit: number) {
 
 export function useStatus(refetchInterval = 5000) {
   return useQuery({ queryKey: ["status"], queryFn: () => get<Status>("status"), refetchInterval });
+}
+
+/** Gateway and runtime versions; they only change with a restart. */
+export function useAbout() {
+  return useQuery({ queryKey: ["about"], queryFn: () => get<About>("about"), staleTime: Infinity });
 }
 
 // --- users ---------------------------------------------------------------------------
