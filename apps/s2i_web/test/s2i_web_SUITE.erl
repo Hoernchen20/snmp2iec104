@@ -169,8 +169,12 @@ bad_requests(Config) ->
     {400, _, _} = req(Config, get, "config/audit?limit=abc", S),
     {400, _, _} = req(Config, get, "config/export?source=elsewhere", S),
     {404, _, _} = req(Config, get, "config/versions/abc", S),
+    %% Cowboy answers 413 and closes the connection, possibly while the body
+    %% is still being sent: keep that connection out of httpc's pool, or the
+    %% next request may go out on it and wait for the 30 s timeout (seen on
+    %% slow CI runners).
     {413, _, #{<<"error">> := <<"payload_too_large">>}} =
-        raw(Config, post, "config/import", [{"cookie", S}, csrf()],
+        raw(Config, post, "config/import", [{"cookie", S}, csrf(), {"connection", "close"}],
             iolist_to_binary([<<"[">>, lists:join(<<",">>, lists:duplicate(4500000, <<"1">>)), <<"]">>])).
 
 entity_crud(Config) ->
