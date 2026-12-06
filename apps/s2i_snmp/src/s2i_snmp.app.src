@@ -20,7 +20,10 @@
         %% hex snmpEngineID of the gateway; generated once into <dir>/engine_id if unset
         {engine_id, undefined},
         %% compiled MIB cache (s2i_mibs); undefined: <dir>/mibs
-        {mib_dir, undefined}
+        {mib_dir, undefined},
+        %% index the IETF/IANA MIBs bundled in priv/mibs (compiled into
+        %% mib_dir on the first start)
+        {bundled_mibs, true}
     ]},
     {modules, []}
 ]}.

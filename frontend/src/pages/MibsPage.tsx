@@ -85,7 +85,7 @@ function Modules({ admin }: { admin: boolean }) {
         </span>
         <label className="inline-check">
           <input type="checkbox" checked={showBuiltin} onChange={(e) => setShowBuiltin(e.target.checked)} /> show
-          the {mibs.data.length - uploaded.length} built-in modules (shipped with OTP)
+          the {mibs.data.length - uploaded.length} built-in modules (OTP's and the bundled IETF/IANA MIBs)
         </label>
       </div>
       <ErrorBox error={del.error} />
