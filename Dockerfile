@@ -34,12 +34,15 @@ WORKDIR /src
 # dependencies first, so source changes do not refetch them
 COPY rebar.config rebar.lock ./
 RUN rebar3 as prod get-deps && rebar3 as prod compile --deps_only
+COPY LICENSE THIRD-PARTY-NOTICES.md ./
 COPY config/ config/
 COPY apps/ apps/
 COPY --from=ui /src/apps/s2i_web/priv/www/ apps/s2i_web/priv/www/
 # relx copies only ebin/ and priv/ of OTP apps; the MIB library shows the
 # source of the built-in MIBs from snmp's mibs/ directory, so add it. The
 # About page shows the full OTP version from releases/<major>/OTP_VERSION.
+# License texts: LICENSE, THIRD-PARTY-NOTICES.md and licenses/<dep>/ (the
+# MIB and web UI notices are already in the priv/ directories).
 RUN rebar3 as prod release \
  && rel=_build/prod/rel/snmp2iec104 \
  && snmp=$(erl -noshell -eval 'io:put_chars(code:lib_dir(snmp)), halt().') \
@@ -48,11 +51,20 @@ RUN rebar3 as prod release \
  && root=$(erl -noshell -eval 'io:put_chars(code:root_dir()), halt().') \
  && mkdir -p "$rel/releases/$otp" \
  && cp "$root/releases/$otp/OTP_VERSION" "$rel/releases/$otp/" \
+ && cp LICENSE THIRD-PARTY-NOTICES.md "$rel/" \
+ && for d in _build/prod/lib/*/; do \
+      app=$(basename "$d"); \
+      case "$app" in s2i_*|snmp2iec104) continue ;; esac; \
+      mkdir -p "$rel/licenses/$app"; \
+      find "$d" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) \
+        -exec cp {} "$rel/licenses/$app/" \; ; \
+    done \
  && cd "$rel" \
  && vsn=$(basename "$(dirname releases/*/sys.config)") \
  && . /etc/os-release \
  && mkdir -p /out \
- && tar -czf "/out/snmp2iec104-$vsn-$VERSION_CODENAME-$(uname -m).tar.gz" bin erts-* lib releases
+ && tar -czf "/out/snmp2iec104-$vsn-$VERSION_CODENAME-$(uname -m).tar.gz" bin erts-* lib releases \
+      LICENSE THIRD-PARTY-NOTICES.md licenses
 
 # --- artifact (docker build --target artifact -o <dir> .) ---------------------
 FROM scratch AS artifact

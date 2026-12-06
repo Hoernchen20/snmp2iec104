@@ -162,9 +162,23 @@ with OTP's `snmpc` once the modules it imports are there. Modules that fail to
 compile are listed with the compiler's message. Built in are the MIBs that
 ship with OTP (`SNMPv2-MIB`, `RFC1213-MIB`, …) and some 320 standard IETF and
 IANA MIBs (`IF-MIB`, `ENTITY-MIB`, `UPS-MIB`, `HOST-RESOURCES-MIB`, …, see
-[apps/s2i_snmp/priv/mibs/README.md](apps/s2i_snmp/priv/mibs/README.md)), so
+[apps/s2i_snmp/priv/mibs/README.md](apps/s2i_snmp/priv/mibs/README.md); license:
+[LICENSE.md](apps/s2i_snmp/priv/mibs/LICENSE.md)), so
 vendor MIBs usually find their imports; they are compiled on the first start
 (a few seconds). Uploading a module of the same name replaces a bundled one
 until it is deleted. Compiled modules are cached in
 `data/snmp/mibs` (`s2i_snmp` `mib_dir`); the sources are stored in Mnesia but
 are not part of configuration exports.
+
+## License
+
+snmp2iec104 is licensed under the [Apache License 2.0](LICENSE).
+
+The bundled standard MIB modules in `apps/s2i_snmp/priv/mibs` are not
+covered by it: they come from IETF RFCs and IANA and are licensed by the
+IETF Trust under the BSD License, see
+[apps/s2i_snmp/priv/mibs/LICENSE.md](apps/s2i_snmp/priv/mibs/LICENSE.md)
+for the notice and the source of each module. The release tarball and the
+Docker image include the license texts of all third-party components
+(Erlang/OTP, cowboy, ranch, erl60870, the web UI packages and the MIBs), see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

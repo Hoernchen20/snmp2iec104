@@ -16,5 +16,6 @@
         {debug_log_history, 500},
         {debug_log_level, info}
     ]},
+    {licenses, ["Apache-2.0"]},
     {modules, []}
 ]}.
