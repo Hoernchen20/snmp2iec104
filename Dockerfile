@@ -42,7 +42,10 @@ COPY --from=ui /src/apps/s2i_web/priv/www/ apps/s2i_web/priv/www/
 # source of the built-in MIBs from snmp's mibs/ directory, so add it. The
 # About page shows the full OTP version from releases/<major>/OTP_VERSION.
 # License texts: LICENSE, THIRD-PARTY-NOTICES.md and licenses/<dep>/ (the
-# MIB and web UI notices are already in the priv/ directories).
+# MIB and web UI notices are already in the priv/ directories). erl60870 is
+# a git_subdir dependency: its LICENSE and NOTICE are at the root of the
+# repository, outside the checked-out subdirectory, so they are taken from
+# git. The build fails if a dependency has no license file.
 RUN rebar3 as prod release \
  && rel=_build/prod/rel/snmp2iec104 \
  && snmp=$(erl -noshell -eval 'io:put_chars(code:lib_dir(snmp)), halt().') \
@@ -58,6 +61,12 @@ RUN rebar3 as prod release \
       mkdir -p "$rel/licenses/$app"; \
       find "$d" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) \
         -exec cp {} "$rel/licenses/$app/" \; ; \
+      for f in LICENSE NOTICE; do \
+        [ -e "$rel/licenses/$app/$f" ] \
+          || git -C "$d" show "HEAD:$f" > "$rel/licenses/$app/$f" 2>/dev/null \
+          || rm -f "$rel/licenses/$app/$f"; \
+      done; \
+      [ -n "$(ls -A "$rel/licenses/$app")" ] || { echo "no license file for $app" >&2; exit 1; }; \
     done \
  && cd "$rel" \
  && vsn=$(basename "$(dirname releases/*/sys.config)") \

@@ -10,7 +10,7 @@ software, each under its own license.
 | cowboy | ISC | `licenses/cowboy/LICENSE` |
 | cowlib | ISC | `licenses/cowlib/LICENSE` |
 | ranch | ISC | `licenses/ranch/LICENSE` |
-| erl60870 (`iec60870`) | see the erl60870 repository | `licenses/iec60870/` |
+| erl60870 (`iec60870`) | Apache-2.0 | `licenses/iec60870/LICENSE`, `licenses/iec60870/NOTICE` |
 | Web UI packages (React, React Router, TanStack Query and their dependencies) | MIT | `lib/s2i_web-*/priv/www/THIRD-PARTY-LICENSES.txt` |
 | Standard IETF and IANA MIB modules | BSD License (IETF Trust Legal Provisions, section 4) | `lib/s2i_snmp-*/priv/mibs/LICENSE.md` |
 
