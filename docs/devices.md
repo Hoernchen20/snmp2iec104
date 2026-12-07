@@ -88,8 +88,9 @@ key is looked up again.
 ### Targets
 
 Binds the profile's target labels to IEC servers. In the form: type the
-label (normally `default`) into *new key*, click *Add*, then *Add item* for
-each server:
+label (normally `default`, not the server name) into *new key* and click
+*Add*. This creates one entry; fill it in, and use *Add item* for each
+further server:
 
 | Field | Meaning |
 |---|---|
@@ -138,7 +139,7 @@ server `scada` from [iec-servers.md](iec-servers.md#example-add-a-server).
 5. *Instances* → *Add item* twice:
    - *Slot* `1`, *Key* → *Add* → *Resolver* `if_name`, *Value* `Gi1/0/1`
    - *Slot* `2`, *Key* → *Resolver* `if_name`, *Value* `Gi1/0/2`
-6. *Targets* → *new key* `default` → *Add* → *Add item*: *Server* `scada`,
+6. *Targets* → *new key* `default` → *Add*, then in the new entry: *Server* `scada`,
    *Coa* `1`.
 7. Optional: *Comm status* → *Add*: *Server* `scada`, *Coa* `1`,
    *Ioa* `19999`.

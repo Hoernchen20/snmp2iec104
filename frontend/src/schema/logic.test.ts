@@ -68,6 +68,8 @@ describe("schema logic", () => {
     expect(initialValue({ type: "integer" })).toBeUndefined();
     expect(initialValue({ type: "string", enum: ["a", "b"] })).toBe("a");
     expect(initialValue({ type: "object", additionalProperties: { type: "integer" } })).toEqual({});
+    const target: JsonSchema = { type: "object", properties: { server: { type: "string" } }, required: ["server"] };
+    expect(initialValue({ type: "array", items: target, minItems: 1 })).toEqual([{ server: "" }]);
   });
 
   it("finds and switches union variants, keeping shared fields", () => {

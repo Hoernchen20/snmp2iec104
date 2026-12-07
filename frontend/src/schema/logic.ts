@@ -56,7 +56,8 @@ export function initialValue(schema: JsonSchema): Value {
       return out;
     }
     case "array":
-      return [];
+      // a list that needs entries starts with them, e.g. a new target label
+      return Array.from({ length: schema.minItems ?? 0 }, () => initialValue(schema.items ?? {}));
     case "string":
       return schema.enum ? schema.enum[0] : "";
     case "boolean":
