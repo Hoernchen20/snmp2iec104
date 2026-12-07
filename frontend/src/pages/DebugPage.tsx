@@ -34,6 +34,9 @@ const VIEWS: { id: View; label: string }[] = [
 
 const LEVELS = ["debug", "info", "notice", "warning", "error"];
 
+/** What the name picker of a view chooses from; a name is only carried over between views of the same kind. */
+const pickerKind = (v: View) => (v === "device" || v === "trace" ? "device" : v === "server" || v === "iec" ? "server" : null);
+
 export function DebugPage() {
   const [params, setParams] = useSearchParams();
   const view = (VIEWS.some((v) => v.id === params.get("view")) ? params.get("view") : "device") as View;
@@ -50,7 +53,11 @@ export function DebugPage() {
         <h1>Live debug</h1>
         <SocketIndicator />
       </div>
-      <Tabs tabs={VIEWS} value={view} onChange={(v) => setParams({ view: v, ...(name ? { name } : {}) })} />
+      <Tabs
+        tabs={VIEWS}
+        value={view}
+        onChange={(v) => setParams({ view: v, ...(name && pickerKind(v) === pickerKind(view) ? { name } : {}) })}
+      />
       {choices ? (
         <label className="field">
           <span className="label">{view === "device" || view === "trace" ? "Device" : "Server"}</span>

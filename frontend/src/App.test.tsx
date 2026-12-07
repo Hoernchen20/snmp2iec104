@@ -111,6 +111,17 @@ describe("App", () => {
     expect(screen.queryByText("Devices")).not.toBeInTheDocument();
   });
 
+  it("keeps the live debug name only between views of the same kind", async () => {
+    serve();
+    renderAt("/debug?view=device&name=dev1");
+    expect(await screen.findByText("IEC points of dev1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "SNMP trace" }));
+    expect(screen.getByLabelText("name")).toHaveValue("dev1");
+    await userEvent.click(screen.getByRole("tab", { name: "IEC connections" }));
+    expect(screen.getByLabelText("name")).toHaveValue("");
+    expect(screen.queryByRole("option", { name: "dev1" })).not.toBeInTheDocument();
+  });
+
   it("hides admin pages from viewers", async () => {
     serve({ me: { name: "view", role: "viewer", must_change_password: false } });
     renderAt("/devices/dev1");
