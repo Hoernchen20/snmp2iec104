@@ -9,6 +9,9 @@ Erlang/OTP and [erl60870](https://github.com/Hoernchen20/erl60870).
 > [docs/DESIGN.md](docs/DESIGN.md) for the architecture and the
 > implementation phases.
 
+The [user guide](docs/README.md) explains every page of the web UI, with
+examples (e.g. how to add a profile, a device or an IEC server).
+
 ## Try it with Docker
 
 Needs only Docker with Compose v2; everything else is built in the image.
