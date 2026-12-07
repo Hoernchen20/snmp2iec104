@@ -82,6 +82,10 @@ json_schema(Kind) ->
 %%   | {map_of, name | int_key, spec(), Opts}   Opts: min
 %%   | {object, [field()], [check()]}
 %%   | {union, TagKey, #{Tag => {[field()], [check()]}}}
+%%   | {meta, #{atom() => term()}, spec()}
+%%       validates as the inner spec; the map is merged into its JSON Schema
+%%       (x-ref: the field names another entity or a part of one, for a
+%%       drop-down in the UI; x-unit: the unit of a number)
 %% field() :: {Key, spec(), required | optional | defaults | {default, Value}}
 %%     `defaults` normalises an empty map, i.e. a sub-object with all defaults.
 %% check() :: fun((NormalisedMap) -> [{RelPath, Code}])
@@ -95,7 +99,7 @@ spec(server) ->
       {common_addresses, {list, {int, 1, 65534}, #{min => 1, unique => true}}, required},
       {params, params(), defaults},
       {redundancy, redundancy(), defaults},
-      {background_scan, {int, 1000, 86400000}, optional}],
+      {background_scan, ms(1000, 86400000), optional}],
      [fun check_coa_size/1]};
 spec(device) ->
     {object,
@@ -105,11 +109,11 @@ spec(device) ->
       {host, host, required},
       {port, {int, 1, 65535}, {default, 161}},
       {snmp, snmp(), required},
-      {timeout, {int, 100, 60000}, {default, 2000}},
+      {timeout, ms(100, 60000), {default, 2000}},
       {retries, {int, 0, 10}, {default, 1}},
       {max_varbinds, {int, 1, 1000}, {default, 30}},
       {down_after, {int, 1, 100}, {default, 3}},
-      {profile, name, required},
+      {profile, ref(profile), required},
       {ioa_base, {int, 0, 16#FFFFFF}, required},
       {instances, {list, instance(), #{unique_by => [slot, index, key]}}, {default, []}},
       {targets, {map_of, name, {list, target(), #{min => 1, unique => true}}, #{}},
@@ -122,13 +126,22 @@ spec(profile) ->
      [{name, name, required},
       {description, text, optional},
       {ioa_stride, {int, 1, 65535}, {default, 1}},
-      {poll_groups, {map_of, name, {int, 1000, 86400000}, #{}}, {default, #{}}},
+      {poll_groups, {map_of, name, ms(1000, 86400000), #{}}, {default, #{}}},
       {resolvers, {map_of, name, resolver(), #{}}, {default, #{}}},
       {datapoints, {list, datapoint(), #{unique_by => [name]}}, {default, []}},
       {trap_rules, {list, trap_rule(), #{unique_by => [name]}}, {default, []}}],
      [fun check_profile/1]};
 spec(_) ->
     undefined.
+
+%% A name of another entity (profile, server) or of a part of the profile
+%% (poll_group, datapoint, resolver). Existence is checked elsewhere.
+ref(Kind) -> {meta, #{'x-ref' => Kind}, name}.
+
+dp_ref() -> {meta, #{'x-ref' => datapoint}, dp_name}.
+
+%% A duration in milliseconds.
+ms(Min, Max) -> {meta, #{'x-unit' => ms}, {int, Min, Max}}.
 
 transport() ->
     Ip = {ip, ip, {default, <<"0.0.0.0">>}},
@@ -144,9 +157,9 @@ params() ->
     {object,
      [{k, {int, 1, 32767}, {default, 12}},
       {w, {int, 1, 32767}, {default, 8}},
-      {t1, {int, 1000, 255000}, {default, 15000}},
-      {t2, {int, 1000, 255000}, {default, 10000}},
-      {t3, {int, 1000, 172800000}, {default, 20000}},
+      {t1, ms(1000, 255000), {default, 15000}},
+      {t2, ms(1000, 255000), {default, 10000}},
+      {t3, ms(1000, 172800000), {default, 20000}},
       {coa_size, {int, 1, 2}, {default, 2}},
       {ioa_size, {int, 1, 3}, {default, 3}},
       {cot_size, {int, 1, 2}, {default, 2}}],
@@ -182,18 +195,18 @@ instance() ->
     {object,
      [{slot, {int, 0, 65535}, required},
       {index, {int, 0, 4294967295}, optional},
-      {key, {object, [{resolver, name, required}, {value, string, required}], []}, optional}],
+      {key, {object, [{resolver, ref(resolver), required}, {value, string, required}], []}, optional}],
      [fun check_instance/1]}.
 
 target() ->
-    {object, [{server, name, required}, {coa, {int, 1, 65534}, required}], []}.
+    {object, [{server, ref(server), required}, {coa, {int, 1, 65534}, required}], []}.
 
 %% Per-device changes to the profile's datapoints. References to the
 %% profile (datapoint, slots, mapping index) and the consistency of a patched
 %% mapping are checked by s2i_expand.
 override() ->
     {object,
-     [{datapoint, dp_name, required},
+     [{datapoint, dp_ref(), required},
       {slots, {list, {int, 0, 65535}, #{min => 1, unique => true}}, optional},
       {enabled, boolean, {default, true}},
       {mappings, {list, mapping_patch(), #{unique_by => [index]}}, {default, []}}],
@@ -210,7 +223,7 @@ mapping_patch() ->
 
 comm_status() ->
     {object,
-     [{server, name, required},
+     [{server, ref(server), required},
       {coa, {int, 1, 65534}, required},
       {ioa, {int, 1, 16#FFFFFF}, required},
       {type, {enum, ?SP}, {default, m_sp_tb_1}}],
@@ -225,7 +238,7 @@ datapoint() ->
       {description, text, optional},
       {oid, oid_template, required},
       {scope, {enum, [device, instance]}, {default, device}},
-      {poll_group, name, optional},
+      {poll_group, ref(poll_group), optional},
       {mappings, {list, mapping(), #{}}, {default, []}}],
      []}.
 
@@ -237,14 +250,14 @@ trap_rule() ->
       {description, text, optional},
       {trap_oid, oid, required},
       {conditions, {list, trap_condition(), #{}}, {default, []}},
-      {datapoint, dp_name, required},
+      {datapoint, dp_ref(), required},
       {instance, {object, [{oid, oid, required},
                            {from, {enum, [suffix, value]}, {default, suffix}}], []}, optional},
       {set, snmp_value(), optional},
       {take, oid, optional},
-      {auto_reset, {object, [{delay, {int, 100, 86400000}, required},
+      {auto_reset, {object, [{delay, ms(100, 86400000), required},
                              {value, snmp_value(), required}], []}, optional},
-      {confirm_get_after, {int, 0, 3600000}, optional}],
+      {confirm_get_after, ms(0, 3600000), optional}],
      [fun check_trap_rule/1]}.
 
 trap_condition() ->
@@ -420,6 +433,8 @@ valid_state(Type, V) ->
 %%% Spec interpreter
 %%% ===========================================================================
 
+norm({meta, _, Spec}, V, P) ->
+    norm(Spec, V, P);
 norm({object, Fields, Checks}, V, P) when is_map(V) ->
     norm_object(Fields, Checks, V, P);
 norm({union, Tag, Variants}, V, P) when is_map(V) ->
@@ -858,7 +873,8 @@ js({union, Tag, Variants}) ->
     #{oneOf => [js_object([{Tag, {const, T}, required} | Fields])
                 || T := {Fields, _} <- maps:iterator(Variants, ordered)],
       discriminator => #{propertyName => Tag}};
-js({const, V}) -> #{type => string, const => V}.
+js({const, V}) -> #{type => string, const => V};
+js({meta, Meta, Spec}) -> maps:merge(js(Spec), Meta).
 
 js_object(Fields) ->
     Props = maps:from_list([{K, js_field(S, Presence)} || {K, S, Presence} <- Fields]),

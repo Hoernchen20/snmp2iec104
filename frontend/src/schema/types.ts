@@ -26,6 +26,13 @@ export interface JsonSchema {
   description?: string;
   writeOnly?: boolean;
   $ref?: string;
+  /** The value names another entity or a part of the profile (drop-down). */
+  "x-ref"?: string;
+  /** Unit of a number, e.g. "ms". */
+  "x-unit"?: string;
 }
+
+/** Defined names per `x-ref` kind; a kind left out is entered as text. */
+export type RefOptions = Partial<Record<string, string[]>>;
 
 export type Path = (string | number)[];

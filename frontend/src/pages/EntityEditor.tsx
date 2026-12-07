@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError, type SchemaError } from "../api/client";
-import { useDeleteEntity, useEntity, useSaveEntity, useSchemas } from "../api/hooks";
+import { useDeleteEntity, useEntities, useEntity, useSaveEntity, useSchemas } from "../api/hooks";
 import { LABEL, SCHEMA_OF, type EntityKind } from "../api/types";
 import { ConfirmButton, ErrorBox, Loading, Notice, Tabs } from "../components/ui";
 import { JsonEditor } from "../components/JsonEditor";
 import { SchemaForm } from "../schema/SchemaForm";
 import { initialValue, isObject } from "../schema/logic";
+import type { RefOptions } from "../schema/types";
 
 export function EntityEditor({ kind, admin }: { kind: EntityKind; admin: boolean }) {
   const { name = "" } = useParams();
@@ -62,6 +63,7 @@ function Editor({
   const [errors, setErrors] = useState<SchemaError[]>([]);
   const [saved, setSaved] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  const refs = useRefOptions(kind, draft);
 
   // a refetch after saving brings the canonical form (defaults filled in)
   useEffect(() => setDraft(original), [original]);
@@ -136,10 +138,37 @@ function Editor({
         onChange={setTab}
       />
       {tab === "form" ? (
-        <SchemaForm schema={schema} value={draft} onChange={setDraft} errors={errors} readOnly={!admin} locked={["name"]} />
+        <SchemaForm schema={schema} value={draft} onChange={setDraft} errors={errors} readOnly={!admin} locked={["name"]} refs={refs} />
       ) : (
         <JsonEditor value={draft} onChange={setDraft} readOnly={!admin} />
       )}
     </div>
   );
+}
+
+const names = (xs: { name: string }[] | undefined) => xs?.map((x) => x.name);
+
+/**
+ * Choices for the reference fields of the form: the staged profiles and
+ * servers, and the poll groups, datapoints and resolvers of the profile being
+ * edited or (for a device) of the device's profile. While a list is not
+ * loaded, its fields stay text inputs.
+ */
+function useRefOptions(kind: EntityKind, draft: unknown): RefOptions {
+  const profiles = useEntities("profiles");
+  const servers = useEntities("servers");
+  const deviceProfile = kind === "devices" && isObject(draft) && typeof draft.profile === "string" ? draft.profile : "";
+  const linked = useEntity("profiles", deviceProfile === "" ? undefined : deviceProfile);
+  const profile: unknown = kind === "profiles" ? draft : deviceProfile === "" ? undefined : linked.data;
+  return useMemo(() => {
+    const refs: RefOptions = { profile: names(profiles.data), server: names(servers.data) };
+    if (isObject(profile)) {
+      refs.poll_group = isObject(profile.poll_groups) ? Object.keys(profile.poll_groups) : [];
+      refs.resolver = isObject(profile.resolvers) ? Object.keys(profile.resolvers) : [];
+      refs.datapoint = Array.isArray(profile.datapoints)
+        ? profile.datapoints.flatMap((d) => (isObject(d) && typeof d.name === "string" && d.name !== "" ? [d.name] : []))
+        : [];
+    }
+    return refs;
+  }, [profiles.data, servers.data, profile]);
 }

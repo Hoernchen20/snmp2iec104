@@ -611,6 +611,20 @@ details.item[open] > summary {
   text-decoration: underline dotted var(--muted);
 }
 
+.with-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  width: min(100%, 420px);
+}
+.field .control .with-unit input {
+  flex: 1;
+  min-width: 0;
+}
+.unit {
+  color: var(--muted);
+}
+
 .oid-input {
   display: flex;
   flex-direction: column;

@@ -56,7 +56,12 @@ Devices, profiles and IEC servers use the same editor:
 - **Form / JSON tabs:** the *Form* tab shows every field; the *JSON* tab shows
   the same entity as JSON, handy for copying parts between entities.
 - **Required fields** are marked with `*`. A greyed-out number in an empty
-  field is the default that is used if you leave it empty.
+  field is the default that is used if you leave it empty. Times are in
+  milliseconds; the unit is shown next to the field.
+- **References** to other things (a device's profile, a target's IEC server,
+  a datapoint's poll group, ...) are chosen from a drop-down of the defined
+  ones. Create the profile or server first. A name that is no longer defined
+  is shown as *(not defined)*.
 - **Optional sections** (e.g. *Comm status*) show an *Add* button; once added
   they can be taken away again with *remove*.
 - **Lists** (datapoints, mappings, instances, ...) have *Add item*, and

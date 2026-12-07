@@ -183,6 +183,54 @@ describe("OID fields", () => {
   });
 });
 
+describe("references and units", () => {
+  const refSchema: JsonSchema = {
+    type: "object",
+    required: ["profile"],
+    "x-order": ["profile", "poll_group", "timeout"],
+    properties: {
+      profile: { type: "string", "x-ref": "profile" },
+      poll_group: { type: "string", "x-ref": "poll_group" },
+      timeout: { type: "integer", "x-unit": "ms", default: 2000 },
+    },
+  };
+  function RefHarness({ initial, spy }: { initial: unknown; spy: (v: unknown) => void }) {
+    const [v, setV] = useState(initial);
+    return (
+      <SchemaForm
+        schema={refSchema}
+        value={v}
+        onChange={(nv) => {
+          setV(nv);
+          spy(nv);
+        }}
+        errors={[]}
+        refs={{ profile: ["switch24", "router"] }}
+      />
+    );
+  }
+
+  it("chooses a reference from the defined names", async () => {
+    const spy = vi.fn();
+    render(<RefHarness initial={{ profile: "" }} spy={spy} />);
+    const select = screen.getByLabelText(/Profile/);
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["—", "router", "switch24"]);
+    await userEvent.selectOptions(select, "switch24");
+    expect(spy).toHaveBeenLastCalledWith({ profile: "switch24" });
+  });
+
+  it("keeps an undefined name selectable", () => {
+    render(<RefHarness initial={{ profile: "gone" }} spy={() => {}} />);
+    expect(screen.getByLabelText(/Profile/)).toHaveDisplayValue("gone (not defined)");
+  });
+
+  it("falls back to text without a list, and shows units", () => {
+    render(<RefHarness initial={{ profile: "router" }} spy={() => {}} />);
+    expect(screen.getByLabelText("Poll group").tagName).toBe("INPUT");
+    expect(screen.getByText("ms")).toBeInTheDocument();
+  });
+});
+
 describe("parseChoice", () => {
   const snmpValue: JsonSchema = { oneOf: [{ type: "integer" }, { type: "string" }] };
   const state: JsonSchema = { oneOf: [{ type: "boolean" }, { type: "string", enum: ["on", "off"] }, { type: "integer" }] };

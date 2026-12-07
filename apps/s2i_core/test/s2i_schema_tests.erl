@@ -530,6 +530,21 @@ json_schema_oid_format_test() ->
     ?assertMatch(#{format := <<"oid-template">>}, maps:get(oid, Dp)),
     ?assertMatch(#{format := <<"oid">>}, maps:get(trap_oid, Rule)).
 
+json_schema_refs_and_units_test() ->
+    %% the UI offers drop-downs for references and shows units of numbers
+    #{properties := Dev} = s2i_schema:json_schema(device),
+    ?assertMatch(#{type := string, 'x-ref' := profile, pattern := _}, maps:get(profile, Dev)),
+    ?assertMatch(#{type := integer, 'x-unit' := ms, default := 2000}, maps:get(timeout, Dev)),
+    ?assertMatch(#{additionalProperties := #{items := #{properties := #{server := #{'x-ref' := server}}}}},
+                 maps:get(targets, Dev)),
+    #{properties := #{datapoints := #{items := #{properties := Dp}},
+                      poll_groups := #{additionalProperties := Interval}}} = s2i_schema:json_schema(profile),
+    ?assertMatch(#{'x-ref' := poll_group}, maps:get(poll_group, Dp)),
+    ?assertMatch(#{'x-unit' := ms, minimum := 1000}, Interval),
+    %% the annotation does not change validation
+    ?assertMatch({error, [#{path := [timeout], error := out_of_range}]},
+                 s2i_schema:normalize(device, (device())#{timeout => 50})).
+
 json_schema_union_test() ->
     #{properties := #{snmp := #{oneOf := Variants, discriminator := #{propertyName := version}}}} =
         s2i_schema:json_schema(device),

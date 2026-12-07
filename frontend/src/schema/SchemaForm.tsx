@@ -2,7 +2,7 @@
 // s2i_schema): objects, discriminated unions, maps, arrays and scalars.
 // Validation is the gateway's: its errors (path + code) are shown at the
 // matching fields.
-import { useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import type { SchemaError } from "../api/client";
 import {
   errorsAt,
@@ -20,7 +20,7 @@ import {
   variantOf,
   variants,
 } from "./logic";
-import type { JsonSchema, Path } from "./types";
+import type { JsonSchema, Path, RefOptions } from "./types";
 import { OidHint } from "../mib/OidHint";
 
 interface FieldProps {
@@ -36,6 +36,9 @@ interface FieldProps {
   id?: string;
 }
 
+/** Names that `x-ref` fields can choose from. */
+const Refs = createContext<RefOptions>({});
+
 export interface SchemaFormProps {
   schema: JsonSchema;
   value: unknown;
@@ -43,13 +46,17 @@ export interface SchemaFormProps {
   errors: SchemaError[];
   readOnly?: boolean;
   locked?: string[];
+  /** Defined names for reference fields (profiles, servers, poll groups, ...). */
+  refs?: RefOptions;
 }
 
-export function SchemaForm({ schema, value, onChange, errors, readOnly = false, locked = [] }: SchemaFormProps) {
+export function SchemaForm({ schema, value, onChange, errors, readOnly = false, locked = [], refs = {} }: SchemaFormProps) {
   return (
-    <fieldset className="schema-form" disabled={readOnly}>
-      <SchemaField schema={schema} value={value} onChange={onChange} path={[]} errors={errors} required locked={locked} />
-    </fieldset>
+    <Refs.Provider value={refs}>
+      <fieldset className="schema-form" disabled={readOnly}>
+        <SchemaField schema={schema} value={value} onChange={onChange} path={[]} errors={errors} required locked={locked} />
+      </fieldset>
+    </Refs.Provider>
   );
 }
 
@@ -367,8 +374,12 @@ function ListField({ schema, value, onChange, path, errors, id }: FieldProps) {
 
 // --- scalars ------------------------------------------------------------------------
 
-function Scalar({ schema, value, onChange, required, id }: FieldProps) {
+function Scalar(p: FieldProps) {
+  const { schema, value, onChange, required, id } = p;
+  const refs = useContext(Refs);
   if (schema.const !== undefined) return <span className="locked">{String(schema.const)}</span>;
+  const options = schema["x-ref"] ? refs[schema["x-ref"]] : undefined;
+  if (options) return <RefSelect {...p} options={options} kind={schema["x-ref"]!} />;
   if (schema.enum) {
     return (
       <select
@@ -398,8 +409,8 @@ function Scalar({ schema, value, onChange, required, id }: FieldProps) {
         />
       );
     case "integer":
-    case "number":
-      return (
+    case "number": {
+      const input = (
         <input
           id={id}
           type="number"
@@ -411,6 +422,14 @@ function Scalar({ schema, value, onChange, required, id }: FieldProps) {
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
       );
+      if (!schema["x-unit"]) return input;
+      return (
+        <span className="with-unit">
+          {input}
+          <span className="unit">{schema["x-unit"]}</span>
+        </span>
+      );
+    }
     case "string":
       if (schema.writeOnly) return <SecretInput id={id} value={value} onChange={onChange} required={required} />;
       if (schema.format === "oid" || schema.format === "oid-template")
@@ -427,6 +446,39 @@ function Scalar({ schema, value, onChange, required, id }: FieldProps) {
     default:
       return <RawJson id={id} value={value} onChange={onChange} />;
   }
+}
+
+const REF_LABEL: Record<string, string> = {
+  profile: "profiles",
+  server: "IEC servers",
+  poll_group: "poll groups",
+  datapoint: "datapoints",
+  resolver: "resolvers",
+};
+
+/**
+ * A name of another entity or of a part of the profile, chosen from the
+ * defined ones. A name that is not (or no longer) defined stays selectable,
+ * so the validation error shows instead of the value silently changing.
+ */
+function RefSelect({ value, onChange, required, id, options, kind }: FieldProps & { options: string[]; kind: string }) {
+  const current = typeof value === "string" ? value : value === undefined ? "" : String(value);
+  const names = [...options].sort((a, b) => a.localeCompare(b));
+  const missing = current !== "" && !names.includes(current);
+  const what = REF_LABEL[kind] ?? kind;
+  return (
+    <select id={id} value={current} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}>
+      {!required || current === "" ? (
+        <option value="">{names.length === 0 ? `— no ${what} defined —` : "—"}</option>
+      ) : null}
+      {missing ? <option value={current}>{current} (not defined)</option> : null}
+      {names.map((n) => (
+        <option key={n} value={n}>
+          {n}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 /**
