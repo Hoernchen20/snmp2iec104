@@ -231,6 +231,34 @@ describe("references and units", () => {
   });
 });
 
+describe("enum labels", () => {
+  const enumSchema: JsonSchema = {
+    type: "object",
+    properties: {
+      type: {
+        type: "string",
+        enum: ["m_sp_na_1", "m_sp_tb_1", "m_x"],
+        default: "m_sp_tb_1",
+        "x-enum-labels": { m_sp_na_1: "Single-point (M_SP_NA_1)", m_sp_tb_1: "Single-point, time tag (M_SP_TB_1)" },
+      },
+    },
+  };
+
+  it("shows labels but keeps the values", async () => {
+    const spy = vi.fn();
+    render(<SchemaForm schema={enumSchema} value={{}} onChange={spy} errors={[]} />);
+    const select = screen.getByLabelText("Type");
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "(default: Single-point, time tag (M_SP_TB_1))",
+      "Single-point (M_SP_NA_1)",
+      "Single-point, time tag (M_SP_TB_1)",
+      "m_x",
+    ]);
+    await userEvent.selectOptions(select, "Single-point (M_SP_NA_1)");
+    expect(spy).toHaveBeenLastCalledWith({ type: "m_sp_na_1" });
+  });
+});
+
 describe("parseChoice", () => {
   const snmpValue: JsonSchema = { oneOf: [{ type: "integer" }, { type: "string" }] };
   const state: JsonSchema = { oneOf: [{ type: "boolean" }, { type: "string", enum: ["on", "off"] }, { type: "integer" }] };

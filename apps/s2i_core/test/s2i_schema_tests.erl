@@ -545,6 +545,18 @@ json_schema_refs_and_units_test() ->
     ?assertMatch({error, [#{path := [timeout], error := out_of_range}]},
                  s2i_schema:normalize(device, (device())#{timeout => 50})).
 
+json_schema_iec_type_labels_test() ->
+    %% drop-downs show the standard name with the type id in braces
+    #{properties := #{datapoints := #{items := #{properties := Dp}}}} = s2i_schema:json_schema(profile),
+    #{items := #{properties := #{type := Type}}} = maps:get(mappings, Dp),
+    #{enum := Enum, 'x-enum-labels' := Labels} = Type,
+    ?assertEqual(lists:sort(Enum), lists:sort(maps:keys(Labels))),
+    ?assertEqual(<<"Measured value, short floating point number (M_ME_NC_1)">>,
+                 maps:get(m_me_nc_1, Labels)),
+    #{properties := #{comm_status := #{properties := #{type := Cs}}}} = s2i_schema:json_schema(device),
+    ?assertMatch(#{enum := [m_sp_na_1, m_sp_tb_1], 'x-enum-labels' := #{m_sp_tb_1 := _}}, Cs),
+    ?assertEqual(2, map_size(maps:get('x-enum-labels', Cs))).
+
 json_schema_union_test() ->
     #{properties := #{snmp := #{oneOf := Variants, discriminator := #{propertyName := version}}}} =
         s2i_schema:json_schema(device),

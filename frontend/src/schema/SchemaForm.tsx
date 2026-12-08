@@ -381,6 +381,7 @@ function Scalar(p: FieldProps) {
   const options = schema["x-ref"] ? refs[schema["x-ref"]] : undefined;
   if (options) return <RefSelect {...p} options={options} kind={schema["x-ref"]!} />;
   if (schema.enum) {
+    const label = (v: unknown) => schema["x-enum-labels"]?.[String(v)] ?? String(v);
     return (
       <select
         id={id}
@@ -388,11 +389,11 @@ function Scalar(p: FieldProps) {
         onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
       >
         {!required || value === undefined ? (
-          <option value="">{schema.default !== undefined ? `(default: ${String(schema.default)})` : "—"}</option>
+          <option value="">{schema.default !== undefined ? `(default: ${label(schema.default)})` : "—"}</option>
         ) : null}
         {schema.enum.map((v) => (
           <option key={String(v)} value={String(v)}>
-            {String(v)}
+            {label(v)}
           </option>
         ))}
       </select>

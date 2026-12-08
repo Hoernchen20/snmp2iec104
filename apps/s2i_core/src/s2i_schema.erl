@@ -85,7 +85,8 @@ json_schema(Kind) ->
 %%   | {meta, #{atom() => term()}, spec()}
 %%       validates as the inner spec; the map is merged into its JSON Schema
 %%       (x-ref: the field names another entity or a part of one, for a
-%%       drop-down in the UI; x-unit: the unit of a number)
+%%       drop-down in the UI; x-unit: the unit of a number; x-enum-labels:
+%%       display names of enum values)
 %% field() :: {Key, spec(), required | optional | defaults | {default, Value}}
 %%     `defaults` normalises an empty map, i.e. a sub-object with all defaults.
 %% check() :: fun((NormalisedMap) -> [{RelPath, Code}])
@@ -139,6 +140,29 @@ spec(_) ->
 ref(Kind) -> {meta, #{'x-ref' => Kind}, name}.
 
 dp_ref() -> {meta, #{'x-ref' => datapoint}, dp_name}.
+
+%% An IEC monitoring type among Types, with its standard name for drop-downs.
+iec_type(Types) ->
+    {meta, #{'x-enum-labels' => maps:with(Types, iec_type_names())}, {enum, Types}}.
+
+iec_type_names() ->
+    T = <<" with time tag CP56Time2a">>,
+    Labels =
+        [{m_sp_na_1, <<"Single-point information">>},
+         {m_sp_tb_1, <<"Single-point information", T/binary>>},
+         {m_dp_na_1, <<"Double-point information">>},
+         {m_dp_tb_1, <<"Double-point information", T/binary>>},
+         {m_st_na_1, <<"Step position information">>},
+         {m_me_na_1, <<"Measured value, normalized value">>},
+         {m_me_nb_1, <<"Measured value, scaled value">>},
+         {m_me_nc_1, <<"Measured value, short floating point number">>},
+         {m_me_td_1, <<"Measured value, normalized value", T/binary>>},
+         {m_me_te_1, <<"Measured value, scaled value", T/binary>>},
+         {m_me_tf_1, <<"Measured value, short floating point number", T/binary>>},
+         {m_it_na_1, <<"Integrated totals">>},
+         {m_it_tb_1, <<"Integrated totals", T/binary>>}],
+    maps:from_list([{K, <<Name/binary, " (", (string:uppercase(atom_to_binary(K)))/binary, ")">>}
+                    || {K, Name} <- Labels]).
 
 %% A duration in milliseconds.
 ms(Min, Max) -> {meta, #{'x-unit' => ms}, {int, Min, Max}}.
@@ -216,7 +240,7 @@ mapping_patch() ->
     {object,
      [{index, {int, 0, 1000}, required},
       {enabled, boolean, {default, true}},
-      {type, {enum, iec_types()}, optional},
+      {type, iec_type(iec_types()), optional},
       {transform, transform(), optional},
       {deadband, deadband(), optional}],
      []}.
@@ -226,7 +250,7 @@ comm_status() ->
      [{server, ref(server), required},
       {coa, {int, 1, 65534}, required},
       {ioa, {int, 1, 16#FFFFFF}, required},
-      {type, {enum, ?SP}, {default, m_sp_tb_1}}],
+      {type, iec_type(?SP), {default, m_sp_tb_1}}],
      []}.
 
 resolver() ->
@@ -275,7 +299,7 @@ mapping() ->
     {object,
      [{target, name, {default, <<"default">>}},
       {ioa_offset, {int, 0, 16#FFFFFF}, required},
-      {type, {enum, iec_types()}, required},
+      {type, iec_type(iec_types()), required},
       {transform, transform(), required},
       {deadband, deadband(), optional}],
      [fun check_mapping/1]}.

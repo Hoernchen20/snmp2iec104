@@ -30,6 +30,8 @@ export interface JsonSchema {
   "x-ref"?: string;
   /** Unit of a number, e.g. "ms". */
   "x-unit"?: string;
+  /** Display names of `enum` values; a value left out is shown as is. */
+  "x-enum-labels"?: Record<string, string>;
 }
 
 /** Defined names per `x-ref` kind; a kind left out is entered as text. */
