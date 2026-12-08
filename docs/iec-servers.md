@@ -80,7 +80,12 @@ Each group:
 | Match `*` | Master addresses that belong to this group: IP prefixes such as `10.0.1.0/24` or `10.0.1.5/32` |
 | Buffer | Buffer size for this group, overrides the server's *Buffer* |
 
-Connections that match no group go to a group named `default`.
+Connections that match no group go to an extra group named `default`, which
+is always present in `multiple` mode and is shown next to your groups on the
+Status page and in Live debug. Any master that can reach the port is accepted
+this way, even if its address is in no group. To allow only the masters you
+listed, block all other addresses with a firewall rule on the gateway host
+(or in front of it).
 
 ## Restarts
 

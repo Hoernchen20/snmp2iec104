@@ -91,7 +91,10 @@ Choose an IEC server.
 
 **Redundancy groups:** each group with whether it has an active connection,
 the number of connections, and the number of unacknowledged ASDUs. In
-`connection` mode each connection is its own group.
+`connection` mode each connection is its own group. In `multiple` mode an
+extra group `default` is shown: it takes the connections whose address
+matches none of the configured groups (see
+[IEC servers](iec-servers.md#redundancy)).
 
 **Connection events:** connections opened, activated (STARTDT), deactivated
 and closed, with the reason (e.g. `t1_timeout`, `peer_closed`). The
