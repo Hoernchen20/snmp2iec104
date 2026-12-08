@@ -89,17 +89,30 @@ All received traps and informs from all devices.
 
 Choose an IEC server.
 
-**Redundancy groups:** each group with whether it has an active connection,
-the number of connections, and the number of unacknowledged ASDUs. In
-`connection` mode each connection is its own group. In `multiple` mode an
-extra group `default` is shown: it takes the connections whose address
-matches none of the configured groups (see
-[IEC servers](iec-servers.md#redundancy)).
+**Redundancy groups:** each group with its active connection (the one the
+group sends its data to), the number of connections, the number of
+unacknowledged ASDUs, and its clients. In `connection` mode each connection
+is its own group. In `multiple` mode an extra group `default` is shown: it
+takes the connections whose address matches none of the configured groups
+(see [IEC servers](iec-servers.md#redundancy)).
 
-**Connection events:** connections opened, activated (STARTDT), deactivated
-and closed, with the reason (e.g. `t1_timeout`, `peer_closed`). The
-connection is shown as an internal ID; the master's IP address is not
-available yet.
+*Clients* lists every connection of the group by the master's address and
+port, e.g. `10.0.1.5:51234`:
+
+| State | Meaning |
+|---|---|
+| STARTDT | Connected, data transfer started |
+| STOPDT | Connected, data transfer stopped (e.g. a standby master) |
+| disconnected | Not connected. Only for `multiple` mode: every single-host *Match* address of the group (`10.0.1.5/32`) is shown, connected or not; masters matched by a wider prefix such as `10.0.1.0/24` appear only while connected. An address is shown under the first group that matches it, as that is the group its connections join |
+
+*active* marks the connection the group sends its data to. If a second
+master of the group sends STARTDT, it becomes the active one; the first stays
+in STARTDT but gets no more data.
+
+**Connection events:** connections opened (`connected`), activated
+(STARTDT), deactivated (STOPDT) and closed (`down`), with the reason (e.g.
+`t1_timeout`, `peer_closed`). *Connection* is the master's address and port.
+The same events are in the *Log* view.
 
 ## Log
 

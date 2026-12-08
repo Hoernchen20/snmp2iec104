@@ -15,6 +15,7 @@ export type Validation = S["Validation"];
 export type DeviceStatus = S["DeviceStatus"];
 export type ServerStatus = S["ServerStatus"];
 export type GroupStatus = S["GroupStatus"];
+export type ClientStatus = S["ClientStatus"];
 export type Varbind = S["Varbind"];
 export type MibModule = S["MibModule"];
 export type MibUploadResult = S["MibUploadResult"];

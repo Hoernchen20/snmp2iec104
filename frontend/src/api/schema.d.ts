@@ -2419,8 +2419,23 @@ export interface components {
             name: string;
             /** @description ASDUs not yet acknowledged */
             buffer_len: number;
+            clients: components["schemas"]["ClientStatus"][];
             /** @description open connections */
             members: number;
+        };
+        /** @description a master of a redundancy group: an open connection, or a single-host match address of the group (multiple mode) without one */
+        ClientStatus: {
+            /** @description the connection the group sends its data to */
+            active: boolean;
+            /** @description source port; only for open connections */
+            port?: number;
+            /**
+             * @description startdt: data transfer started; stopdt: connected, data transfer stopped
+             * @enum {string}
+             */
+            state: "startdt" | "stopdt" | "disconnected";
+            /** @description IP address */
+            address: string;
         };
         MibModule: {
             /** @description compiler errors */

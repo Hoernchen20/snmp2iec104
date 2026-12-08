@@ -526,12 +526,20 @@ ws_server_values_and_groups(Config) ->
     {ok, Sock} = gen_tcp:connect({127, 0, 0, 1}, ?config(iec_port, Config), [binary, {active, false}]),
     ok = gen_tcp:send(Sock, <<16#68, 4, 16#07, 0, 0, 0>>),     % STARTDT act
     {ok, <<16#68, 4, 16#0B, 0, 0, 0>>} = gen_tcp:recv(Sock, 6, 5000),
-    #{<<"event">> := #{<<"event">> := <<"activated">>, <<"conn">> := <<"<", _/binary>>}} =
+    {ok, {_, LocalPort}} = inet:sockname(Sock),
+    Conn = <<"127.0.0.1:", (integer_to_binary(LocalPort))/binary>>,
+    #{<<"event">> := #{<<"event">> := <<"connected">>, <<"conn">> := Conn}} =
         ws_recv(W, fun(#{<<"topic">> := <<"iec:scada">>, <<"type">> := <<"event">>}) -> true;
                       (_) -> false
                    end),
-    #{<<"groups">> := [#{<<"active">> := true, <<"members">> := 1}]} =
-        ws_recv(W, fun(#{<<"type">> := <<"groups">>, <<"groups">> := [_]}) -> true;
+    #{<<"event">> := #{<<"event">> := <<"activated">>, <<"conn">> := Conn}} =
+        ws_recv(W, fun(#{<<"topic">> := <<"iec:scada">>, <<"type">> := <<"event">>}) -> true;
+                      (_) -> false
+                   end),
+    #{<<"groups">> := [#{<<"active">> := true, <<"members">> := 1,
+                         <<"clients">> := [#{<<"address">> := <<"127.0.0.1">>, <<"port">> := LocalPort,
+                                             <<"state">> := <<"startdt">>, <<"active">> := true}]}]} =
+        ws_recv(W, fun(#{<<"type">> := <<"groups">>, <<"groups">> := [#{<<"active">> := true}]}) -> true;
                       (_) -> false
                    end, 5000),
     ok = gen_tcp:close(Sock),
@@ -539,7 +547,8 @@ ws_server_values_and_groups(Config) ->
     %% the history of iec:scada now holds the connection events
     {ok, W2} = ws_open(admin(Config), []),
     ws_send(W2, #{op => subscribe, topic => <<"iec:scada">>}),
-    #{<<"history">> := [#{<<"event">> := <<"activated">>} | _]} = ws_recv(W2, <<"subscribed">>),
+    #{<<"history">> := [#{<<"event">> := <<"connected">>, <<"conn">> := Conn},
+                        #{<<"event">> := <<"activated">>, <<"conn">> := Conn} | _]} = ws_recv(W2, <<"subscribed">>),
     ws_close(W2),
     %% REST status shows the groups as well
     {200, _, [#{<<"groups">> := Groups}]} = req(Config, get, "status/servers", admin(Config)),

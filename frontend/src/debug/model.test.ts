@@ -98,9 +98,9 @@ describe("event lists", () => {
       type: "subscribed",
       topic: "iec:s1",
       history: [],
-      groups: [{ name: "default", active: false, members: 0, buffer_len: 0 }],
+      groups: [{ name: "default", active: false, members: 0, buffer_len: 0, clients: [] }],
     });
-    s = eventListReducer(s, { type: "groups", topic: "iec:s1", groups: [{ name: "default", active: true, members: 1, buffer_len: 3 }] });
+    s = eventListReducer(s, { type: "groups", topic: "iec:s1", groups: [{ name: "default", active: true, members: 1, buffer_len: 3, clients: [{ address: "10.0.0.1", port: 51234, state: "startdt", active: true }] }] });
     expect(s.groups?.[0]).toMatchObject({ active: true, buffer_len: 3 });
     s = eventListReducer(s, { type: "error", error: "unavailable", topic: "iec:s1" });
     expect(s.error).toBe("unavailable");

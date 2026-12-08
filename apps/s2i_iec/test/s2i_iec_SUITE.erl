@@ -239,13 +239,28 @@ commands_are_rejected(Config) ->
 
 redundancy_groups(Config) ->
     Port = ?config(port, Config),
-    Red = #{mode => multiple, groups => [#{name => <<"local">>, match => [<<"127.0.0.0/8">>]}]},
+    Red = #{mode => multiple,
+            groups => [#{name => <<"local">>, match => [<<"127.0.0.1/32">>, <<"127.0.0.0/8">>]},
+                       %% 127.0.0.1 is taken by `local` (first match): not listed here
+                       #{name => <<"remote">>, match => [<<"192.0.2.7/32">>, <<"198.51.100.0/24">>,
+                                                         <<"127.0.0.1/32">>]}]},
     ok = activate_and_sync([{server, server(Port, #{redundancy => Red})}]),
     %% the restart with redundancy may find the port still in use; the
     %% manager retries every 2 s
     S = retry_connect(Port, 40),
     ok = s2i_iec:publish(<<"scada1">>, [{{1, 101}, #{type => m_sp_tb_1, value => true}}]),
-    [#object{ioa = 101, value = true}] = recv_objects(S, 1).
+    [#object{ioa = 101, value = true}] = recv_objects(S, 1),
+    %% every client of a group with its state; single-host match addresses
+    %% without a connection are listed as disconnected
+    {ok, S2} = ?C:try_connect(Port),
+    {ok, {_, P1}} = inet:sockname(S),
+    {ok, {_, P2}} = inet:sockname(S2),
+    Local = <<"127.0.0.1">>,
+    Expected = #{default => {false, 0, []},
+                 <<"local">> => {true, 2, by_port([#{address => Local, port => P1, state => startdt, active => true},
+                                                   #{address => Local, port => P2, state => stopdt, active => false}])},
+                 <<"remote">> => {false, 0, [#{address => <<"192.0.2.7">>, state => disconnected, active => false}]}},
+    ok = wait_groups(<<"scada1">>, Expected, 50).
 
 no_active_config_no_servers(Config) ->
     ok = s2i_iec_mgr:sync(),
@@ -269,6 +284,19 @@ retry_connect(Port, N) ->
     try ?C:connect(Port)
     catch error:_ -> timer:sleep(100), retry_connect(Port, N - 1)
     end.
+
+%% `#{Name => {Active, Members, Clients}}` (clients sorted by port).
+wait_groups(Server, Expected, 0) -> ?assertEqual(Expected, groups_summary(Server));
+wait_groups(Server, Expected, N) ->
+    case groups_summary(Server) of
+        Expected -> ok;
+        _ -> timer:sleep(50), wait_groups(Server, Expected, N - 1)
+    end.
+
+by_port(Clients) -> lists:sort(fun(#{port := A}, #{port := B}) -> A =< B end, Clients).
+
+groups_summary(Server) ->
+    #{Name => {A, M, Cs} || #{name := Name, active := A, members := M, clients := Cs} <- s2i_iec:groups(Server)}.
 
 wait_new_pid(Name, Old, 0) -> error({not_restarted, Name, Old});
 wait_new_pid(Name, Old, N) ->

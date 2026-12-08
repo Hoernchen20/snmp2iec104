@@ -100,7 +100,7 @@ schemas() ->
                                           state => #{type => string, enum => [running, start_failed, not_running]},
                                           points => #{type => integer},
                                           groups => #{type => array, items => ref('GroupStatus')}}},
-      'GroupStatus' => #{type => object, required => [name, active, members, buffer_len],
+      'GroupStatus' => #{type => object, required => [name, active, members, buffer_len, clients],
                          description => <<"redundancy group of a running server">>,
                          properties => #{name => #{type => string,
                                                    description => <<"configured name, `default`, or "
@@ -109,7 +109,21 @@ schemas() ->
                                                      description => <<"a connection is the active one (STARTDT)">>},
                                          members => #{type => integer, description => <<"open connections">>},
                                          buffer_len => #{type => integer,
-                                                         description => <<"ASDUs not yet acknowledged">>}}},
+                                                         description => <<"ASDUs not yet acknowledged">>},
+                                         clients => #{type => array, items => ref('ClientStatus')}}},
+      'ClientStatus' => #{type => object, required => [address, state, active],
+                          description => <<"a master of a redundancy group: an open connection, or a "
+                                           "single-host match address of the group (multiple mode) "
+                                           "without one">>,
+                          properties => #{address => #{type => string, description => <<"IP address">>},
+                                          port => #{type => integer,
+                                                    description => <<"source port; only for open connections">>},
+                                          state => #{type => string, enum => [startdt, stopdt, disconnected],
+                                                     description => <<"startdt: data transfer started; "
+                                                                      "stopdt: connected, data transfer stopped">>},
+                                          active => #{type => boolean,
+                                                      description => <<"the connection the group sends its "
+                                                                       "data to">>}}},
       'MibModule' => #{type => object, required => [name, origin, status, objects],
                        properties => #{name => #{type => string},
                                        origin => #{type => string, enum => [builtin, uploaded],

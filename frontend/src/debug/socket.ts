@@ -4,12 +4,9 @@
 // re-sends history and snapshots). Close code 4001 = the session ended: no
 // reconnect.
 
-export interface GroupStatus {
-  name: string;
-  active: boolean;
-  members: number;
-  buffer_len: number;
-}
+import type { GroupStatus } from "../api/types";
+
+export type { GroupStatus };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type ServerMsg =

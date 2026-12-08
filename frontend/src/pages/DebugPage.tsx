@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useStatus } from "../api/hooks";
+import type { ClientStatus } from "../api/types";
 import { QualityBadges, Tabs } from "../components/ui";
 import { useSocketState, useTopic } from "../debug/context";
 import {
@@ -425,17 +426,24 @@ function Iec({ name }: { name: string }) {
               <th>Active connection</th>
               <th className="num">Connections</th>
               <th className="num">Unacknowledged ASDUs</th>
+              <th>Clients</th>
             </tr>
           </thead>
           <tbody>
-            {list.groups.map((g, i) => (
-              <tr key={i}>
-                <td>{g.name}</td>
-                <td>{g.active ? <span className="badge ok">yes</span> : <span className="badge warn">none</span>}</td>
-                <td className="num">{g.members}</td>
-                <td className="num">{g.buffer_len}</td>
-              </tr>
-            ))}
+            {list.groups.map((g, i) => {
+              const active = g.clients.find((c) => c.active);
+              return (
+                <tr key={i}>
+                  <td>{g.name}</td>
+                  <td>{g.active ? <span className="badge ok">{active ? clientText(active) : "yes"}</span> : <span className="badge warn">none</span>}</td>
+                  <td className="num">{g.members}</td>
+                  <td className="num">{g.buffer_len}</td>
+                  <td>
+                    {g.clients.length === 0 ? <span className="muted">—</span> : g.clients.map((c) => <Client key={clientText(c)} c={c} />)}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -456,7 +464,7 @@ function Iec({ name }: { name: string }) {
           <>
             <td>{formatTime(e.at)}</td>
             <td>
-              <span className={`badge ${e.event === "activated" ? "ok" : e.event === "down" ? "bad" : "warn"}`}>{e.event}</span>
+              <span className={`badge ${e.event === "activated" ? "ok" : e.event === "down" ? "bad" : e.event === "connected" ? "muted" : "warn"}`}>{e.event}</span>
             </td>
             <td className="mono">{e.conn}</td>
             <td className="mono">{e.reason ?? ""}</td>
@@ -464,6 +472,31 @@ function Iec({ name }: { name: string }) {
         )}
       />
     </>
+  );
+}
+
+const clientText = (c: ClientStatus) => (c.port === undefined ? c.address : c.address.includes(":") ? `[${c.address}]:${c.port}` : `${c.address}:${c.port}`);
+
+const CLIENT_STATE: Record<ClientStatus["state"], { label: string; cls: string; title: string }> = {
+  startdt: { label: "STARTDT", cls: "ok", title: "connected, data transfer started" },
+  stopdt: { label: "STOPDT", cls: "muted", title: "connected, data transfer stopped" },
+  disconnected: { label: "disconnected", cls: "bad", title: "configured address of the group, not connected" },
+};
+
+function Client({ c }: { c: ClientStatus }) {
+  const st = CLIENT_STATE[c.state];
+  return (
+    <div>
+      <span className="mono">{clientText(c)}</span>{" "}
+      <span className={`badge ${st.cls}`} title={st.title}>
+        {st.label}
+      </span>
+      {c.active ? (
+        <span className="badge ok" title="the group sends its data to this connection">
+          active
+        </span>
+      ) : null}
+    </div>
   );
 }
 

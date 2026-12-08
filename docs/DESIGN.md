@@ -660,7 +660,8 @@ As implemented (phase 7):
   every trap with matched rules and misses (`traps`; traps from unknown
   agents via `s2i_snmpm_user`); `s2i_iec:publish/2` the accepted values
   (`values:server:*`); `s2i_iec_callback` connection events (`iec:*`; the
-  connection pid, as erl60870 reports no peer address). The `logger`
+  master's address and port from erl60870's `connected` event, remembered
+  per connection pid in the callback state). The `logger`
   handler `s2i_debug_log` (level `s2i_core` `debug_log_level`, default
   `info`) feeds `log`.
 - `/ws` (`s2i_web_ws`, protocol in `s2i_web_ws_proto`): the upgrade needs a
@@ -703,7 +704,12 @@ As implemented (phase 7):
 - **Point removal:** `iec60870_server:remove(Server, [{Coa, Ioa}])`, new
   optional data-model callback `delete/3` (implemented in `iec60870_dm_ets`),
   so removed IOAs no longer answer interrogation. Released in erl60870
-  v0.2.0, which this project depends on.
+  v0.2.0.
+- **Connection peer and state:** a `{connected, Pid, {Ip, Port}}`
+  connection event and `iec60870_104_conn:info/1` (STARTDT / STOPDT, peer),
+  for the master addresses in the debug view and the clients of the
+  redundancy groups. Released in erl60870 v0.3.0, which this project depends
+  on.
 
 ## 12. Implementation phases
 
@@ -827,11 +833,10 @@ As implemented (phase 8):
 
 ## 15. Open points and planned extensions
 
-- **IEC peer addresses in the debug view:** erl60870's `connection_event/2`
-  carries only the connection pid, and `iec60870_rgroup:info/1` only member
-  pids; showing the SCADA's IP per connection needs the peer address from
-  erl60870 (upstream, like §11). `s2i_iec:groups/1` relies on erl60870's
+- **erl60870 registry names:** `s2i_iec:groups/1` relies on erl60870's
   registry names (`{rgroup_sup, Name}`), which are not a documented API.
+  Per client it uses `iec60870_rgroup:info/1` (members) and
+  `iec60870_104_conn:info/1` (state, peer address).
 
 - **Interface traffic / error metrics** (octet rates, errors, discards): not
   needed in v1, but the design keeps them cheap to add: `rate`/`counter`
