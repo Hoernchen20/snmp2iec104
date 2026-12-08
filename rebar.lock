@@ -3,7 +3,7 @@
  {<<"cowlib">>,{pkg,<<"cowlib">>,<<"2.13.0">>},1},
  {<<"iec60870">>,
   {git_subdir,"https://github.com/Hoernchen20/erl60870.git",
-              {ref,"ee2c9782c329fb4f3898043e36a0c04b89c6e9a2"},
+              {ref,"4fe7dc2333c49314e4f4cd75ca338b930cd5e48a"},
               "apps/iec60870"},
   0},
  {<<"ranch">>,{pkg,<<"ranch">>,<<"2.2.0">>},0}]}.
