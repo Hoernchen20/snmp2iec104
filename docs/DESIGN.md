@@ -708,8 +708,11 @@ As implemented (phase 7):
 - **Connection peer and state:** a `{connected, Pid, {Ip, Port}}`
   connection event and `iec60870_104_conn:info/1` (STARTDT / STOPDT, peer),
   for the master addresses in the debug view and the clients of the
-  redundancy groups. Released in erl60870 v0.3.0, which this project depends
-  on.
+  redundancy groups. Released in erl60870 v0.3.0.
+- **Interrogation and background scan without time tag:** time-tagged points
+  answer interrogation (COT 20–36) and background scans (COT 2) as their
+  untimed type (30→1, 31→3, 34→9, 35→11, 36→13), as IEC 60870-5-104 requires.
+  Released in erl60870 v0.3.1, which this project depends on.
 
 ## 12. Implementation phases
 
