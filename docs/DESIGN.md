@@ -712,7 +712,10 @@ As implemented (phase 7):
 - **Interrogation and background scan without time tag:** time-tagged points
   answer interrogation (COT 20–36) and background scans (COT 2) as their
   untimed type (30→1, 31→3, 34→9, 35→11, 36→13), as IEC 60870-5-104 requires.
-  Released in erl60870 v0.3.1, which this project depends on.
+  Released in erl60870 v0.3.1.
+- **No SQ=1 for types with time tag:** consecutive IOAs of a time-tagged type
+  share SQ=0 ASDUs, as IEC 60870-5-101 / -104 require. Released in erl60870
+  v0.3.2, which this project depends on.
 
 ## 12. Implementation phases
 
