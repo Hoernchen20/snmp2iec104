@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # weekly, so new advisories surface even without pushes
+  schedule:
+    - cron: '0 6 * * 1'
   # the release workflow runs the same checks before publishing
   workflow_call:
 
@@ -44,6 +47,25 @@ jobs:
       - run: rebar3 dialyzer
       - run: rebar3 release
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # OTP 28 floats like the Dockerfile's erlang:28, so --otp audits
+      # roughly the OTP release the image ships.
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          rebar3-version: '3'
+
+      # Hex deps in rebar.lock plus OTP apps, against the GitHub Advisory
+      # Database. The git dep erl60870 is not covered.
+      - run: rebar3 audit --otp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   ui:
     name: UI
     runs-on: ubuntu-latest
@@ -60,6 +82,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+      # Only what ships in the bundle; dev deps are covered by Dependabot.
+      - run: npm audit --omit=dev
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -74,5 +98,16 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: snmp2iec104:ci
           cache-from: type=gha,scope=ci
           cache-to: type=gha,mode=max,scope=ci
+
+      # Debian packages in the runtime image (and anything else Trivy
+      # recognises). Pinned by SHA: v0.36.0.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: snmp2iec104:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'

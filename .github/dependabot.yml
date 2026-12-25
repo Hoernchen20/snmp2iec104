@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      # one PR for routine minor/patch bumps; majors stay separate
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # base images in the Dockerfile (node, erlang, debian)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
