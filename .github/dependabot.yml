@@ -8,6 +8,10 @@ updates:
       # one PR for routine minor/patch bumps; majors stay separate
       npm-minor:
         update-types: [minor, patch]
+    ignore:
+      # openapi-typescript (npm run gen:api) only supports TypeScript 5.x
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
