@@ -1,8 +1,8 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import pkg from "./package.json";
-import lock from "./package-lock.json";
+import pkg from "./package.json" with { type: "json" };
+import lock from "./package-lock.json" with { type: "json" };
 
 declare const process: { env: Record<string, string | undefined> };
 
