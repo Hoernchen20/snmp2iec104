@@ -3,14 +3,170 @@
 Gateway from SNMP (v1/v2c/v3, polling and traps) to IEC 60870-5-104, built on
 Erlang/OTP and [erl60870](https://github.com/Hoernchen20/erl60870).
 
-> **Status:** phase 8, MIB library (upload, compile, OID names in the UI) on
-> top of the web UI with live debugging, the REST API with users and roles,
-> traps and informs, SNMP polling (v1/v2c/v3) and the IEC 104 side. See
-> [docs/DESIGN.md](docs/DESIGN.md) for the architecture and the
-> implementation phases.
-
 The [user guide](docs/README.md) explains every page of the web UI, with
 examples (e.g. how to add a profile, a device or an IEC server).
+[docs/DESIGN.md](docs/DESIGN.md) describes the architecture.
+
+- [Installation on Debian](#installation-on-debian): run it as a systemd
+  service, without Docker
+- [Try it with Docker](#try-it-with-docker): test setup with a demo SNMP agent
+- [Development](#development): build and run from source
+
+## Installation on Debian
+
+Each [release](https://github.com/Hoernchen20/snmp2iec104/releases) has a
+self-contained tarball for amd64 (`x86_64`) and arm64 (`aarch64`). It includes
+the Erlang runtime, so Erlang does not have to be installed. It needs
+**Debian 13 (trixie)** or a distribution with at least the same glibc and
+OpenSSL 3 versions; Debian 12 and Ubuntu 24.04 are too old.
+
+The steps below use this layout, which keeps configuration and data out of
+the program directory:
+
+| Path | Content |
+|---|---|
+| `/opt/snmp2iec104-X.Y.Z` | the unpacked release; `/opt/snmp2iec104` links to the version in use |
+| `/etc/snmp2iec104` | `sys.config`, `vm.args` and `secret.key` |
+| `/var/lib/snmp2iec104` | database (configuration, users, audit log), SNMP state, MIB cache |
+
+### 1. Download and unpack
+
+```sh
+VERSION=0.1.0      # the release to install
+TARBALL=snmp2iec104-$VERSION-trixie-$(uname -m).tar.gz
+URL=https://github.com/Hoernchen20/snmp2iec104/releases/download/v$VERSION
+
+sudo apt-get update
+sudo apt-get install -y curl ca-certificates libssl3t64 libtinfo6 libstdc++6
+curl -fL --remote-name-all "$URL/$TARBALL" "$URL/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS
+
+sudo mkdir -p "/opt/snmp2iec104-$VERSION"
+sudo tar -xzf "$TARBALL" -C "/opt/snmp2iec104-$VERSION"
+sudo ln -sfn "/opt/snmp2iec104-$VERSION" /opt/snmp2iec104
+```
+
+### 2. Create the user and the configuration
+
+```sh
+sudo useradd --system --home-dir /var/lib/snmp2iec104 --shell /usr/sbin/nologin snmp2iec104
+sudo install -d -m 0750 -g snmp2iec104 /etc/snmp2iec104
+
+sudo tee /etc/snmp2iec104/sys.config >/dev/null <<'EOF'
+[
+    {kernel, [{logger_level, info}]},
+    {mnesia, [{dir, "/var/lib/snmp2iec104/mnesia"}]},
+    {s2i_core, [{secret_key_file, "/etc/snmp2iec104/secret.key"}]},
+    {s2i_snmp, [
+        {dir, "/var/lib/snmp2iec104/snmp"},
+        {ip, "0.0.0.0"},
+        {port, 162}
+    ]},
+    {s2i_web, [
+        {initial_password_file, "/var/lib/snmp2iec104/initial_admin_password"},
+        {http, [{ip, "127.0.0.1"}, {port, 8080}]}
+        %% ,{https, [{ip, "0.0.0.0"}, {port, 8443},
+        %%           {certfile, "/etc/snmp2iec104/web.crt"},
+        %%           {keyfile, "/etc/snmp2iec104/web.key"}]}
+    ]}
+].
+EOF
+
+# node name and a random Erlang cookie
+sudo tee /etc/snmp2iec104/vm.args >/dev/null <<EOF
+-sname snmp2iec104@localhost
+-setcookie $(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+-kernel inet_dist_use_interface {127,0,0,1}
++K true
++A 30
+EOF
+
+# key that encrypts the stored SNMP secrets
+head -c 32 /dev/urandom | base64 | sudo tee /etc/snmp2iec104/secret.key >/dev/null
+
+sudo chown root:snmp2iec104 /etc/snmp2iec104/sys.config /etc/snmp2iec104/vm.args
+sudo chmod 0640 /etc/snmp2iec104/sys.config /etc/snmp2iec104/vm.args
+sudo chown snmp2iec104: /etc/snmp2iec104/secret.key
+sudo chmod 0600 /etc/snmp2iec104/secret.key
+```
+
+Do not change the node name (`-sname`) later: the database is bound to it.
+
+### 3. Create and start the service
+
+```sh
+sudo tee /etc/systemd/system/snmp2iec104.service >/dev/null <<'EOF'
+[Unit]
+Description=SNMP to IEC 60870-5-104 gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=snmp2iec104
+Environment=LANG=C.UTF-8
+Environment=ERL_EPMD_ADDRESS=127.0.0.1
+Environment=ERL_CRASH_DUMP=/var/lib/snmp2iec104/erl_crash.dump
+Environment=RELX_CONFIG_PATH=/etc/snmp2iec104/sys.config
+Environment=VMARGS_PATH=/etc/snmp2iec104/vm.args
+ExecStart=/opt/snmp2iec104/bin/snmp2iec104 foreground
+Restart=on-failure
+RestartSec=5
+StateDirectory=snmp2iec104
+StateDirectoryMode=0750
+# UDP port 162 (SNMP traps) without root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now snmp2iec104
+```
+
+### 4. Log in
+
+The first start takes a few seconds. It creates the user `admin` with a random
+password, which must be changed on the first login:
+
+```sh
+sudo cat /var/lib/snmp2iec104/initial_admin_password
+```
+
+The web UI listens on <http://127.0.0.1:8080>, on the machine itself only. From
+another machine, use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`) or
+enable HTTPS: put a certificate and its key into `/etc/snmp2iec104`, readable
+for the group `snmp2iec104`, uncomment the `https` lines in `sys.config` and
+restart the service.
+
+| Port | Use | Set in |
+|---|---|---|
+| 162/udp | SNMP traps and informs | `sys.config` |
+| 2404/tcp (default) | IEC 104, one port per IEC server | web UI |
+| 8080/tcp, 8443/tcp | web UI and REST API (HTTP, HTTPS) | `sys.config` |
+
+Open the ones you need in the firewall. If port 162 is already taken (e.g. by
+`snmptrapd`), change `port` in `sys.config`.
+
+### Operation
+
+```sh
+sudo systemctl restart snmp2iec104      # after changes in /etc/snmp2iec104
+sudo journalctl -u snmp2iec104 -f       # logs
+```
+
+**Backup:** stop the service and save `/var/lib/snmp2iec104` and
+`/etc/snmp2iec104`. Keep `secret.key` in a separate, safe place: without it
+the stored SNMP communities and passwords cannot be decrypted.
+
+**Upgrade:** make a backup, repeat step 1 with the new version and restart the
+service. Configuration and data stay in place. Delete the old
+`/opt/snmp2iec104-X.Y.Z` directory when you no longer need it.
 
 ## Try it with Docker
 
@@ -80,9 +236,8 @@ the [release workflow](.github/workflows/release.yml): the CI checks, then the
 
 - the image `ghcr.io/hoernchen20/snmp2iec104:X.Y.Z` (also `X.Y` and `latest`)
 - a GitHub release with `snmp2iec104-X.Y.Z-<debian>-<arch>.tar.gz` and
-  `SHA256SUMS`: a self-contained release, ERTS included, for that Debian
-  release (or a newer one with the same libssl). Unpack it, adjust
-  `releases/X.Y.Z/sys.config`, and run `bin/snmp2iec104 foreground`.
+  `SHA256SUMS`: the self-contained release, ERTS included, for that Debian
+  release or newer, see [Installation on Debian](#installation-on-debian)
 
 The same build runs locally: `docker build -t snmp2iec104 .` for the image,
 and `docker buildx build --target artifact -o dist .` for the tarball.
